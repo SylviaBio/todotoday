@@ -1,0 +1,62 @@
+"""组装根：创建应用、主窗口与 M1 临时快捷键。"""
+
+from __future__ import annotations
+
+import sys
+
+from PySide6.QtCore import QSize
+from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
+from PySide6.QtWidgets import QApplication
+
+from todotoday.ui.floating_window import FloatingWindow
+
+INITIAL_SIZE = QSize(320, 420)
+# TODO(M3): 复核 240x200 能否容纳输入框和几行条目。
+MINIMUM_SIZE = QSize(240, 200)
+
+# M1 占位色，M6 设计规范统一替换。
+M1_BACKGROUND = "#FFF8E1"
+M1_BORDER = "#E6D9B8"
+
+
+def create_main_window() -> FloatingWindow:
+    window = FloatingWindow()
+    window.setWindowTitle("TodoToday")
+    window.resize(INITIAL_SIZE)
+    window.setMinimumSize(MINIMUM_SIZE)
+    window.setStyleSheet(
+        f"#floatingWindow {{ background-color: {M1_BACKGROUND}; "
+        f"border: 1px solid {M1_BORDER}; }}"
+    )
+    _center_on_primary_screen(window)
+    return window
+
+
+def install_shortcuts(app: QApplication, window: FloatingWindow) -> None:
+    # 显式 Ctrl+Q：Qt 在 macOS 上映射为 Cmd+Q，Windows/Linux 上为 Ctrl+Q。
+    quit_shortcut = QShortcut(QKeySequence("Ctrl+Q"), window)
+    quit_shortcut.activated.connect(app.quit)
+
+    # M1 临时行为：Esc 直接退出。M3 有输入框后改为先结束编辑/取消，再决定是否退出。
+    esc_shortcut = QShortcut(QKeySequence("Esc"), window)
+    esc_shortcut.activated.connect(app.quit)
+
+
+def main(argv: list[str] | None = None) -> int:
+    app = QApplication(argv if argv is not None else sys.argv)
+    app.setApplicationName("TodoToday")
+    window = create_main_window()
+    install_shortcuts(app, window)
+    window.show()
+    return app.exec()
+
+
+def _center_on_primary_screen(window: FloatingWindow) -> None:
+    screen = QGuiApplication.primaryScreen()
+    if screen is None:
+        return
+    area = screen.availableGeometry()
+    window.move(
+        area.center().x() - window.width() // 2,
+        area.center().y() - window.height() // 2,
+    )
