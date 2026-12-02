@@ -55,7 +55,7 @@ class TodoViewTest(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.path = Path(self._tmp.name) / "todos.json"
         self.store = TodoStore(self.path)
-        self.view = TodoView(self.store)
+        self.view = TodoView(self.store, animations_enabled=False)
         self.view.resize(320, 420)
         self.view.show()
         QApplication.processEvents()
@@ -191,7 +191,7 @@ class TodoViewTest(unittest.TestCase):
     def test_reload_view_displays_persisted_items(self) -> None:
         self._add("persisted")
         new_store = TodoStore(self.path)
-        other_view = TodoView(new_store)
+        other_view = TodoView(new_store, animations_enabled=False)
         other_view.resize(320, 420)
         other_view.show()
         QApplication.processEvents()
@@ -613,7 +613,7 @@ class TodoViewTest(unittest.TestCase):
 
     def test_empty_state_press_moves_window(self) -> None:
         store = TodoStore(Path(self._tmp.name) / "drag-empty.json")
-        view = TodoView(store)
+        view = TodoView(store, animations_enabled=False)
         view.resize(320, 420)
         self._drag_view(
             view,
@@ -622,14 +622,14 @@ class TodoViewTest(unittest.TestCase):
 
     def test_header_blank_area_press_moves_window(self) -> None:
         store = TodoStore(Path(self._tmp.name) / "drag-header.json")
-        view = TodoView(store)
+        view = TodoView(store, animations_enabled=False)
         view.resize(320, 420)
         self._drag_view(view, lambda current: current.top_bar)
 
     def test_blank_list_area_press_moves_window(self) -> None:
         store = TodoStore(Path(self._tmp.name) / "drag-row.json")
         store.add("draggable row")
-        view = TodoView(store)
+        view = TodoView(store, animations_enabled=False)
         view.resize(320, 420)
         self._drag_view(
             view,

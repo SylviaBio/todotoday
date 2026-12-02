@@ -2,7 +2,21 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QPoint, Qt, QTimer, Signal
+from collections.abc import Callable
+
+from PySide6.QtCore import (
+    QAbstractAnimation,
+    QEasingCurve,
+    QEvent,
+    QParallelAnimationGroup,
+    QPauseAnimation,
+    QPoint,
+    QSequentialAnimationGroup,
+    Qt,
+    QTimer,
+    QVariantAnimation,
+    Signal,
+)
 from PySide6.QtGui import (
     QCursor,
     QFocusEvent,
@@ -113,13 +127,22 @@ class TodoInput(AutoGrowingTextEdit):
 class TodoView(QWidget):
     """列表 + 空状态 + 底部输入，由 app 注入 FloatingWindow。"""
 
-    def __init__(self, store: TodoStore, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        store: TodoStore,
+        parent: QWidget | None = None,
+        *,
+        animations_enabled: bool = True,
+    ) -> None:
         super().__init__(parent)
         self._store = store
         self._history = UndoHistory()
         self._rows_by_id: dict[str, TodoRow] = {}
         self._new_item_id: str | None = None
         self._editing_item_id: str | None = None
+        self._animations_enabled = bool(animations_enabled)
+        self._row_animation: QAbstractAnimation | None = None
+        self._row_animation_finished: Callable[[], None] | None = None
 
         self.setObjectName("todoView")
         self.setSizePolicy(
@@ -269,6 +292,14 @@ class TodoView(QWidget):
         return self._history
 
     @property
+    def animations_enabled(self) -> bool:
+        return self._animations_enabled
+
+    @property
+    def row_animation_active(self) -> bool:
+        return self._row_animation is not None
+
+    @property
     def input(self) -> TodoInput:
         return self._input
 
@@ -318,19 +349,176 @@ class TodoView(QWidget):
         self._clear_button.setEnabled(bool(items))
         self._hide_clear_tip()
 
+    def _settle_animations(self) -> None:
+        """停止当前行动画并立即同步到最新真实状态。"""
+        if self._row_animation is None:
+            return
+        self._stop_row_animation()
+        self.refresh()
+
+    def finish_animations(self) -> None:
+        """测试用：立即结算所有行过渡。"""
+        if self._row_animation is not None:
+            self._stop_row_animation()
+            self.refresh()
+
+    def _stop_row_animation(self) -> None:
+        animation = self._row_animation
+        self._row_animation = None
+        self._row_animation_finished = None
+        if animation is not None:
+            animation.stop()
+            animation.deleteLater()
+
+    def _start_row_animation(
+        self,
+        animation: QAbstractAnimation,
+        on_finished: Callable[[], None],
+    ) -> None:
+        if self._row_animation is not None:
+            self._stop_row_animation()
+        self._row_animation = animation
+        self._row_animation_finished = on_finished
+        animation.setParent(self)
+        animation.finished.connect(
+            lambda current=animation: self._on_row_animation_finished(current)
+        )
+        animation.start()
+
+    def _on_row_animation_finished(
+        self,
+        animation: QAbstractAnimation,
+    ) -> None:
+        if animation is not self._row_animation:
+            return
+        self._row_animation = None
+        callback = self._row_animation_finished
+        self._row_animation_finished = None
+        animation.deleteLater()
+        if callback is not None:
+            callback()
+
+    def _start_completion_animation(
+        self,
+        row: TodoRow,
+        item_id: str,
+    ) -> None:
+        row.begin_completion()
+        natural_height = max(1, row.height())
+        row.setFixedHeight(natural_height)
+
+        parallel = QParallelAnimationGroup()
+        circle = QVariantAnimation()
+        circle.setStartValue(0.0)
+        circle.setEndValue(1.0)
+        circle.setDuration(theme.COMPLETE_CIRCLE_MS)
+        circle.setEasingCurve(QEasingCurve.Type.OutCubic)
+        circle.valueChanged.connect(
+            lambda value: row.circle.set_completion_progress(float(value))
+        )
+        label = QVariantAnimation()
+        label.setStartValue(0.0)
+        label.setEndValue(1.0)
+        label.setDuration(theme.COMPLETE_TEXT_MS)
+        label.setEasingCurve(QEasingCurve.Type.OutCubic)
+        label.valueChanged.connect(
+            lambda value: row.label.set_completion_progress(float(value))
+        )
+        parallel.addAnimation(circle)
+        parallel.addAnimation(label)
+
+        pause = QPauseAnimation(theme.COMPLETE_PAUSE_MS)
+        collapse = QVariantAnimation()
+        collapse.setStartValue(1.0)
+        collapse.setEndValue(0.0)
+        collapse.setDuration(theme.COMPLETE_COLLAPSE_MS)
+        collapse.setEasingCurve(QEasingCurve.Type.OutCubic)
+        collapse.valueChanged.connect(
+            lambda value: row.setFixedHeight(
+                max(0, round(natural_height * float(value)))
+            )
+        )
+
+        group = QSequentialAnimationGroup()
+        group.addAnimation(parallel)
+        group.addAnimation(pause)
+        group.addAnimation(collapse)
+        self._start_row_animation(
+            group,
+            lambda: self._finish_completion_animation(item_id),
+        )
+
+    def _finish_completion_animation(self, item_id: str) -> None:
+        self.refresh()
+        row = self._rows_by_id.get(item_id)
+        if row is not None:
+            self._start_row_reveal(row, theme.COMPLETE_REVEAL_MS)
+
+    def _start_row_reveal(self, row: TodoRow, duration: int) -> None:
+        self._list_layout.activate()
+        self._list_content.adjustSize()
+        target_height = self._natural_row_height(row)
+        row.set_visual_opacity(0.0)
+        row.setFixedHeight(0)
+
+        animation = QVariantAnimation()
+        animation.setStartValue(0.0)
+        animation.setEndValue(1.0)
+        animation.setDuration(duration)
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        animation.valueChanged.connect(
+            lambda value: self._update_row_reveal(row, target_height, float(value))
+        )
+
+        def finish() -> None:
+            row.setMinimumHeight(0)
+            row.setMaximumHeight(16777215)
+            row.set_visual_opacity(1.0)
+            self._relayout_rows()
+
+        self._start_row_animation(animation, finish)
+
+    @staticmethod
+    def _update_row_reveal(
+        row: TodoRow,
+        target_height: int,
+        progress: float,
+    ) -> None:
+        row.set_visual_opacity(progress)
+        row.setFixedHeight(max(0, round(target_height * progress)))
+
+    def _natural_row_height(self, row: TodoRow) -> int:
+        width = row.width()
+        if width <= 0:
+            width = self._scroll_area.viewport().width()
+        return max(1, row.heightForWidth(max(1, width)))
+
     def _toggle_item(self, item_id: str) -> None:
+        self._settle_animations()
         self._hide_clear_notice()
         self._commit_active_edit()
+        row = self._rows_by_id.get(item_id)
+        was_completed = row.item.completed if row is not None else False
         before = self._store.snapshot()
         try:
-            self._store.toggle_completed(item_id)
+            updated = self._store.toggle_completed(item_id)
         except (KeyError, OSError, ValueError):
             return
         self._history.record(before)
+        if (
+            self._animations_enabled
+            and not was_completed
+            and updated.completed
+            and row is not None
+        ):
+            self._start_completion_animation(row, item_id)
+            self._release_input_focus()
+            return
         self.refresh()
         self._release_input_focus()
 
     def _delete_item(self, item_id: str) -> None:
+        self._settle_animations()
         self._hide_clear_notice()
         self._commit_active_edit()
         before = self._store.snapshot()
@@ -343,6 +531,7 @@ class TodoView(QWidget):
         self._release_input_focus()
 
     def _begin_edit(self, item_id: str) -> None:
+        self._settle_animations()
         self._hide_clear_notice()
         self._commit_active_edit()
         row = self._rows_by_id.get(item_id)
@@ -354,6 +543,7 @@ class TodoView(QWidget):
         self._scroll_area.ensureWidgetVisible(row)
 
     def _save_edit(self, item_id: str, text: str) -> None:
+        self._settle_animations()
         self._hide_clear_notice()
         row = self._rows_by_id.get(item_id)
         if row is None:
@@ -425,6 +615,7 @@ class TodoView(QWidget):
         self._list_content.adjustSize()
 
     def _cancel_edit(self, item_id: str) -> None:
+        self._settle_animations()
         self._hide_clear_notice()
         row = self._rows_by_id.get(item_id)
         if row is not None:
@@ -445,6 +636,7 @@ class TodoView(QWidget):
         if not text.strip():
             self._input.clear()
             return
+        self._settle_animations()
         self._hide_clear_notice()
         before = self._store.snapshot()
         try:
@@ -460,6 +652,7 @@ class TodoView(QWidget):
 
     def clear_all(self) -> None:
         """清空全部待办；空列表不产生历史，也不写盘。"""
+        self._settle_animations()
         self._hide_clear_notice()
         self._commit_active_edit()
         if not self._store.items():
@@ -476,6 +669,7 @@ class TodoView(QWidget):
 
     def undo(self) -> bool:
         """撤销最近一次列表改动；没有历史时不写盘。"""
+        self._settle_animations()
         self._hide_clear_notice()
         self._commit_active_edit()
         try:
@@ -491,6 +685,7 @@ class TodoView(QWidget):
 
     def redo(self) -> bool:
         """重做最近一次被撤销的列表改动；没有历史时不写盘。"""
+        self._settle_animations()
         self._hide_clear_notice()
         self._commit_active_edit()
         try:

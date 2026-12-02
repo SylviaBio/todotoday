@@ -237,7 +237,7 @@ class TodoInputTest(unittest.TestCase):
     def test_four_line_input_keeps_list_visible_at_minimum_size(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             store = TodoStore(Path(tmp) / "todos.json")
-            view = TodoView(store)
+            view = TodoView(store, animations_enabled=False)
             view.resize(280, 280)
             view.show()
             QApplication.processEvents()

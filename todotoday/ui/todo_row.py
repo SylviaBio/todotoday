@@ -50,17 +50,40 @@ class CompletionCircle(QAbstractButton):
         self.setToolTip("标记完成")
         self.setAccessibleName("标记完成")
         self._completed = False
+        self._completion_progress = 0.0
+        self._opacity = 1.0
 
     def is_completed(self) -> bool:
         return self._completed
+
+    def completion_progress(self) -> float:
+        return self._completion_progress
+
+    def opacity(self) -> float:
+        return self._opacity
 
     def set_completed(self, completed: bool) -> None:
         completed = bool(completed)
         if completed == self._completed:
             return
         self._completed = completed
+        self._completion_progress = 1.0 if completed else 0.0
         self.setToolTip("取消完成" if completed else "标记完成")
         self.setAccessibleName("取消完成" if completed else "标记完成")
+        self.update()
+
+    def set_completion_progress(self, progress: float) -> None:
+        progress = min(1.0, max(0.0, float(progress)))
+        if progress == self._completion_progress:
+            return
+        self._completion_progress = progress
+        self.update()
+
+    def set_opacity(self, opacity: float) -> None:
+        opacity = min(1.0, max(0.0, float(opacity)))
+        if opacity == self._opacity:
+            return
+        self._opacity = opacity
         self.update()
 
     def sizeHint(self) -> QSize:
@@ -85,28 +108,42 @@ class CompletionCircle(QAbstractButton):
             self.SIZE - theme.CIRCLE_BORDER_WIDTH,
             self.SIZE - theme.CIRCLE_BORDER_WIDTH,
         )
-        color = (
+        painter.setOpacity(self._opacity)
+        base_color = (
             theme.ACCENT_DARK
-            if self._completed or self.underMouse()
+            if self.underMouse() and not self._completed
             else theme.ICON_MUTED
         )
-        painter.setPen(QPen(color, theme.CIRCLE_BORDER_WIDTH))
-        painter.setBrush(
-            color if self._completed else Qt.BrushStyle.NoBrush
-        )
+        painter.setPen(QPen(base_color, theme.CIRCLE_BORDER_WIDTH))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawEllipse(circle)
 
-        if self._completed:
-            check = QPainterPath()
-            check.moveTo(6.8, 11.2)
-            check.lineTo(9.6, 14.0)
-            check.lineTo(15.8, 7.8)
-            pen = QPen(theme.TEXT_WHITE, 1.8)
-            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-            painter.setPen(pen)
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawPath(check)
+        progress = self._completion_progress
+        if progress <= 0:
+            return
+
+        painter.save()
+        painter.setOpacity(self._opacity * progress)
+        painter.setPen(QPen(theme.ACCENT_DARK, theme.CIRCLE_BORDER_WIDTH))
+        painter.setBrush(theme.ACCENT_DARK)
+        painter.drawEllipse(circle)
+
+        check = QPainterPath()
+        check.moveTo(6.8, 11.2)
+        check.lineTo(9.6, 14.0)
+        check.lineTo(15.8, 7.8)
+        pen = QPen(theme.TEXT_WHITE, 1.8)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        center = self.SIZE / 2.0
+        scale = 0.6 + 0.4 * progress
+        painter.translate(center, center)
+        painter.scale(scale, scale)
+        painter.translate(-center, -center)
+        painter.drawPath(check)
+        painter.restore()
 
 
 class DeleteButton(QAbstractButton):
@@ -122,10 +159,21 @@ class DeleteButton(QAbstractButton):
         self.setToolTip("删除")
         self.setAccessibleName("删除待办")
         self._hovered = False
+        self._visual_opacity = 1.0
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
 
     def is_hovered(self) -> bool:
         return self._hovered
+
+    def opacity(self) -> float:
+        return self._visual_opacity
+
+    def set_opacity(self, opacity: float) -> None:
+        opacity = min(1.0, max(0.0, float(opacity)))
+        if opacity == self._visual_opacity:
+            return
+        self._visual_opacity = opacity
+        self.update()
 
     def set_hovered(self, hovered: bool) -> None:
         hovered = bool(hovered)
@@ -150,10 +198,11 @@ class DeleteButton(QAbstractButton):
         super().leaveEvent(event)
 
     def paintEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
-        if not self._hovered:
+        if not self._hovered or self._visual_opacity <= 0:
             return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setOpacity(self._visual_opacity)
 
         hovered = self.underMouse()
         color = theme.ACCENT_DARK if hovered else theme.ICON_MUTED
@@ -243,6 +292,7 @@ class TodoRow(QWidget):
         self._item = item
         self._editing = False
         self._editor: TodoEdit | None = None
+        self._visual_opacity = 1.0
         self.setObjectName("todoRow")
         self.setFont(theme.font_for(theme.FONT_SIZE_BODY))
         self.setSizePolicy(
@@ -316,6 +366,25 @@ class TodoRow(QWidget):
     @property
     def item(self) -> TodoItem:
         return self._item
+
+    def visual_opacity(self) -> float:
+        return self._visual_opacity
+
+    def set_visual_opacity(self, opacity: float) -> None:
+        opacity = min(1.0, max(0.0, float(opacity)))
+        if opacity == self._visual_opacity:
+            return
+        self._visual_opacity = opacity
+        self._label.set_opacity(opacity)
+        self._circle.set_opacity(opacity)
+        self._delete_button.set_opacity(opacity)
+
+    def begin_completion(self) -> None:
+        self._circle.set_completed(True)
+        self._circle.set_completion_progress(0.0)
+        self._label.set_completed(True)
+        self._label.set_completion_progress(0.0)
+        self._delete_button.set_hovered(False)
 
     @property
     def label(self) -> WrappingLabel:

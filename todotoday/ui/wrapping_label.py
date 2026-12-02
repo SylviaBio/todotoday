@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QPointF, QSize, Qt, Signal
 from PySide6.QtGui import (
+    QColor,
     QFont,
     QPainter,
+    QPen,
     QTextLayout,
     QTextOption,
 )
@@ -28,6 +30,8 @@ class WrappingLabel(QWidget):
         super().__init__(parent)
         self._text = _normalize_newlines(text)
         self._completed = False
+        self._completion_progress = 0.0
+        self._opacity = 1.0
         self._pressed = False
         policy = QSizePolicy(
             QSizePolicy.Policy.Expanding,
@@ -44,12 +48,32 @@ class WrappingLabel(QWidget):
     def is_completed(self) -> bool:
         return self._completed
 
+    def completion_progress(self) -> float:
+        return self._completion_progress
+
+    def opacity(self) -> float:
+        return self._opacity
+
     def set_completed(self, completed: bool) -> None:
         completed = bool(completed)
         if completed == self._completed:
             return
         self._completed = completed
-        self.updateGeometry()
+        self._completion_progress = 1.0 if completed else 0.0
+        self.update()
+
+    def set_completion_progress(self, progress: float) -> None:
+        progress = min(1.0, max(0.0, float(progress)))
+        if progress == self._completion_progress:
+            return
+        self._completion_progress = progress
+        self.update()
+
+    def set_opacity(self, opacity: float) -> None:
+        opacity = min(1.0, max(0.0, float(opacity)))
+        if opacity == self._opacity:
+            return
+        self._opacity = opacity
         self.update()
 
     def setText(self, text: str) -> None:
@@ -88,10 +112,23 @@ class WrappingLabel(QWidget):
         available = max(1, self.width() - margins.left() - margins.right())
         layout = self._build_layout(available)
         painter = QPainter(self)
-        painter.setPen(
-            theme.TEXT_COMPLETED if self._completed else theme.TEXT_PRIMARY
-        )
+        painter.setOpacity(self._opacity)
+        progress = self._completion_progress
+        painter.setPen(_mix_color(theme.TEXT_PRIMARY, theme.TEXT_COMPLETED, progress))
         layout.draw(painter, QPointF(margins.left(), margins.top()))
+
+        if progress <= 0:
+            return
+        strike_pen = QPen(theme.TEXT_COMPLETED, 1.0)
+        painter.setPen(strike_pen)
+        for index in range(layout.lineCount()):
+            line = layout.lineAt(index)
+            width = line.naturalTextWidth() * progress
+            if width <= 0:
+                continue
+            x = margins.left() + line.x()
+            y = margins.top() + line.y() + line.height() / 2.0
+            painter.drawLine(QPointF(x, y), QPointF(x + width, y))
 
     def mousePressEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
         if event.button() == Qt.MouseButton.LeftButton:
@@ -121,9 +158,7 @@ class WrappingLabel(QWidget):
         return self._text.replace("\n", "\u2028")
 
     def _display_font(self) -> QFont:
-        font = QFont(self.font())
-        font.setStrikeOut(self._completed)
-        return font
+        return QFont(self.font())
 
     def _build_layout(self, width: int) -> QTextLayout:
         layout = QTextLayout(self._display_text(), self._display_font())
@@ -151,3 +186,13 @@ class WrappingLabel(QWidget):
 
 def _normalize_newlines(text: str) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _mix_color(start: QColor, end: QColor, progress: float) -> QColor:
+    progress = min(1.0, max(0.0, progress))
+    return QColor(
+        round(start.red() + (end.red() - start.red()) * progress),
+        round(start.green() + (end.green() - start.green()) * progress),
+        round(start.blue() + (end.blue() - start.blue()) * progress),
+        round(start.alpha() + (end.alpha() - start.alpha()) * progress),
+    )
