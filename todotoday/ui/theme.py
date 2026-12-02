@@ -88,6 +88,7 @@ CIRCLE_TOP_OFFSET = 1
 TEXT_DELETE_GAP = 8
 DELETE_SIZE = 24
 DELETE_ICON_SIZE = 18
+DELETE_HOVER_RADIUS = 6
 
 EMPTY_LINE_SPACING = 42
 EMPTY_LINE_TOP_MARGIN = 18
@@ -97,6 +98,7 @@ EMPTY_LINE_TOP_MARGIN = 18
 
 SCROLLBAR_WIDTH = 5
 SCROLLBAR_RADIUS = 2
+SCROLLBAR_MIN_HANDLE = 24
 
 INPUT_RADIUS = 12
 INPUT_PADDING_VERTICAL = 12
@@ -126,3 +128,39 @@ NOTICE_RADIUS = 12
 NOTICE_PADDING_VERTICAL = 10
 NOTICE_PADDING_HORIZONTAL = 14
 NOTICE_LIFETIME_MS = 5000
+
+
+def rgba(color: QColor) -> str:
+    """返回 Qt 样式表可用的不透明/半透明颜色。"""
+    return (
+        f"rgba({color.red()}, {color.green()}, {color.blue()}, "
+        f"{color.alpha()})"
+    )
+
+
+SCROLLBAR_STYLE = f"""
+QScrollBar:vertical {{
+    width: {SCROLLBAR_WIDTH}px;
+    margin: 0;
+    border: none;
+    background: transparent;
+}}
+QScrollBar::handle:vertical {{
+    min-height: {SCROLLBAR_MIN_HANDLE}px;
+    border-radius: {SCROLLBAR_RADIUS}px;
+    background: {rgba(SCROLLBAR_HANDLE)};
+}}
+QScrollBar::handle:vertical:hover {{
+    background: {rgba(SCROLLBAR_HANDLE_HOVER)};
+}}
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical {{
+    height: 0;
+    border: none;
+    background: transparent;
+}}
+QScrollBar::add-page:vertical,
+QScrollBar::sub-page:vertical {{
+    background: transparent;
+}}
+"""

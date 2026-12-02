@@ -154,12 +154,15 @@ class TodoView(QWidget):
         )
         self._scroll_area.viewport().setAutoFillBackground(False)
         self._scroll_area.viewport().setStyleSheet("background: transparent;")
+        self._scroll_area.verticalScrollBar().setStyleSheet(
+            theme.SCROLLBAR_STYLE
+        )
 
         self._list_content = QWidget()
         self._list_content.setObjectName("todoListContent")
         self._list_layout = QVBoxLayout(self._list_content)
         self._list_layout.setContentsMargins(0, 0, 0, 0)
-        self._list_layout.setSpacing(2)
+        self._list_layout.setSpacing(0)
         self._scroll_area.setWidget(self._list_content)
         self._list_content.setAutoFillBackground(False)
         self._list_content.setStyleSheet("background: transparent;")
@@ -180,6 +183,7 @@ class TodoView(QWidget):
         self._hover_timer.start()
 
         self._input = TodoInput(self)
+        self._input.verticalScrollBar().setStyleSheet(theme.SCROLLBAR_STYLE)
         self._input.returnPressed.connect(self.add_current_text)
 
         self._clear_button = QPushButton("清空全部", self)

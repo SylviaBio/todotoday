@@ -12,6 +12,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QScrollArea, QStackedWidget, QWidget
 
 from todotoday.data import TodoStore
+from todotoday.ui import theme
 from todotoday.ui.empty_state import EmptyStateWidget
 from todotoday.ui.floating_window import FloatingWindow
 from todotoday.ui.todo_row import TodoEdit, TodoRow
@@ -207,7 +208,10 @@ class TodoViewTest(unittest.TestCase):
         self.view.refresh()
         QApplication.processEvents()
 
-        self.assertGreater(self.scroll.verticalScrollBar().maximum(), 0)
+        scroll_bar = self.scroll.verticalScrollBar()
+        self.assertGreater(scroll_bar.maximum(), 0)
+        self.assertEqual(scroll_bar.width(), theme.SCROLLBAR_WIDTH)
+        self.assertEqual(scroll_bar.styleSheet(), theme.SCROLLBAR_STYLE)
         self.assertTrue(self.input.isVisible())
         self.assertNotEqual(self.input.parentWidget(), self.scroll.widget())
         self.assertLess(

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
-    QColor,
     QFocusEvent,
     QKeyEvent,
     QPainter,
@@ -17,10 +16,12 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QSizePolicy,
     QStackedWidget,
+    QVBoxLayout,
     QWidget,
 )
 
 from todotoday.data import TodoItem
+from todotoday.ui import theme
 from todotoday.ui.multiline_edit import AutoGrowingTextEdit
 from todotoday.ui.wrapping_label import WrappingLabel
 
@@ -39,7 +40,7 @@ QPlainTextEdit#todoEdit {
 class CompletionCircle(QAbstractButton):
     """左侧完成圆圈；完成后填充并画勾。"""
 
-    SIZE = 20
+    SIZE = theme.CIRCLE_SIZE
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -65,25 +66,45 @@ class CompletionCircle(QAbstractButton):
     def sizeHint(self) -> QSize:
         return QSize(self.SIZE, self.SIZE)
 
+    def enterEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        self.update()
+        super().leaveEvent(event)
+
     def paintEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        circle = QRectF(2.5, 2.5, self.SIZE - 5, self.SIZE - 5)
 
-        border = QColor(120, 105, 80)
-        painter.setPen(QPen(border, 1.5))
-        if self._completed:
-            painter.setBrush(QColor(120, 105, 80))
-        else:
-            painter.setBrush(Qt.BrushStyle.NoBrush)
+        inset = theme.CIRCLE_BORDER_WIDTH / 2.0
+        circle = QRectF(
+            inset,
+            inset,
+            self.SIZE - theme.CIRCLE_BORDER_WIDTH,
+            self.SIZE - theme.CIRCLE_BORDER_WIDTH,
+        )
+        color = (
+            theme.ACCENT_DARK
+            if self._completed or self.underMouse()
+            else theme.ICON_MUTED
+        )
+        painter.setPen(QPen(color, theme.CIRCLE_BORDER_WIDTH))
+        painter.setBrush(
+            color if self._completed else Qt.BrushStyle.NoBrush
+        )
         painter.drawEllipse(circle)
 
         if self._completed:
             check = QPainterPath()
-            check.moveTo(6.0, 10.0)
-            check.lineTo(8.8, 13.0)
-            check.lineTo(14.0, 7.2)
-            painter.setPen(QPen(QColor(255, 255, 255), 1.8))
+            check.moveTo(6.8, 11.2)
+            check.lineTo(9.6, 14.0)
+            check.lineTo(15.8, 7.8)
+            pen = QPen(theme.TEXT_WHITE, 1.8)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            painter.setPen(pen)
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawPath(check)
 
@@ -91,7 +112,7 @@ class CompletionCircle(QAbstractButton):
 class DeleteButton(QAbstractButton):
     """固定在行尾的删除按钮；只有行悬停时绘制并接收点击。"""
 
-    SIZE = 22
+    SIZE = theme.DELETE_SIZE
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -120,16 +141,39 @@ class DeleteButton(QAbstractButton):
     def sizeHint(self) -> QSize:
         return QSize(self.SIZE, self.SIZE)
 
+    def enterEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        self.update()
+        super().leaveEvent(event)
+
     def paintEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
         if not self._hovered:
             return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor(120, 85, 65), 1.4))
-        painter.setBrush(QColor(245, 232, 210))
-        painter.drawRoundedRect(QRectF(2, 2, 18, 18), 4, 4)
-        painter.drawLine(7, 7, 15, 15)
-        painter.drawLine(15, 7, 7, 15)
+
+        hovered = self.underMouse()
+        if hovered:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(theme.DELETE_HOVER_BACKGROUND)
+            painter.drawRoundedRect(
+                QRectF(0, 0, self.SIZE, self.SIZE),
+                theme.DELETE_HOVER_RADIUS,
+                theme.DELETE_HOVER_RADIUS,
+            )
+
+        color = theme.ACCENT_DARK if hovered else theme.ICON_MUTED
+        pen = QPen(color, 1.5)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        inset = (self.SIZE - theme.DELETE_ICON_SIZE) / 2.0
+        far = self.SIZE - inset
+        painter.drawLine(inset, inset, far, far)
+        painter.drawLine(far, inset, inset, far)
 
 
 class TodoEdit(AutoGrowingTextEdit):
@@ -203,6 +247,7 @@ class TodoRow(QWidget):
         self._editing = False
         self._editor: TodoEdit | None = None
         self.setObjectName("todoRow")
+        self.setFont(theme.font_for(theme.FONT_SIZE_BODY))
         self.setSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Minimum,
@@ -212,8 +257,25 @@ class TodoRow(QWidget):
         self._circle = CompletionCircle(self)
         self._circle.set_completed(item.completed)
 
+        self._circle_holder = QWidget(self)
+        self._circle_holder.setObjectName("completionCircleHolder")
+        self._circle_holder.setFixedSize(
+            theme.CIRCLE_SIZE,
+            theme.CIRCLE_SIZE + theme.CIRCLE_TOP_OFFSET,
+        )
+        circle_layout = QVBoxLayout(self._circle_holder)
+        circle_layout.setContentsMargins(
+            0,
+            theme.CIRCLE_TOP_OFFSET,
+            0,
+            0,
+        )
+        circle_layout.setSpacing(0)
+        circle_layout.addWidget(self._circle)
+
         self._label = WrappingLabel(item.text, self)
         self._label.setObjectName("todoText")
+        self._label.setFont(self.font())
         self._label.set_completed(item.completed)
 
         self._text_stack = QStackedWidget(self)
@@ -227,12 +289,19 @@ class TodoRow(QWidget):
         self._delete_button = DeleteButton(self)
 
         self._layout = QHBoxLayout(self)
-        self._layout.setContentsMargins(4, 6, 4, 6)
-        self._layout.setSpacing(6)
-        self._layout.addWidget(
-            self._circle, 0, Qt.AlignmentFlag.AlignTop
+        self._layout.setContentsMargins(
+            0,
+            theme.ROW_VERTICAL_PADDING,
+            0,
+            theme.ROW_VERTICAL_PADDING,
         )
+        self._layout.setSpacing(0)
+        self._layout.addWidget(
+            self._circle_holder, 0, Qt.AlignmentFlag.AlignTop
+        )
+        self._layout.addSpacing(theme.CIRCLE_TEXT_GAP)
         self._layout.addWidget(self._text_stack, 1)
+        self._layout.addSpacing(theme.TEXT_DELETE_GAP)
         self._layout.addWidget(
             self._delete_button, 0, Qt.AlignmentFlag.AlignTop
         )
@@ -354,7 +423,8 @@ class TodoRow(QWidget):
             - margins.right()
             - self._circle.width()
             - self._delete_button.width()
-            - 2 * self._layout.spacing()
+            - theme.CIRCLE_TEXT_GAP
+            - theme.TEXT_DELETE_GAP
         )
         if (
             self._editing

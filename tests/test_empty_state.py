@@ -7,6 +7,7 @@ from PySide6.QtCore import QEvent, QPointF, QSize, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication, QSizePolicy
 
+from todotoday.ui import theme
 from todotoday.ui.empty_state import EmptyStateWidget
 
 _APP = QApplication.instance() or QApplication([])
@@ -23,6 +24,14 @@ class EmptyStateWidgetTest(unittest.TestCase):
             widget.sizePolicy().verticalPolicy(),
             QSizePolicy.Policy.Expanding,
         )
+
+    def test_line_spacing_and_alignment_follow_theme(self) -> None:
+        widget = EmptyStateWidget()
+        self.assertEqual(widget.LINE_SPACING, 42)
+        self.assertEqual(widget.LINE_SPACING, theme.EMPTY_LINE_SPACING)
+        self.assertEqual(widget.HORIZONTAL_MARGIN, 0)
+        self.assertEqual(widget.LINE_COLOR.alpha(), 46)
+        self.assertEqual(widget.LINE_COLOR.name(), theme.EMPTY_LINE.name())
 
     def test_size_hint_and_resize(self) -> None:
         widget = EmptyStateWidget()
