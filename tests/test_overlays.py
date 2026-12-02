@@ -115,5 +115,145 @@ class ClearTooltipTest(unittest.TestCase):
         self.assertFalse(tip.grab().isNull())
 
 
+
+
+class ClearNoticeTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.store = TodoStore(Path(self._tmp.name) / "todos.json")
+        self.first = self.store.add("first")
+        self.second = self.store.add("second")
+        self.view = TodoView(self.store)
+        self.view.resize(320, 420)
+        self.view.show()
+        QApplication.processEvents()
+
+    def tearDown(self) -> None:
+        self.view.close()
+        self.view.deleteLater()
+        QApplication.processEvents()
+
+    def _clear_all(self) -> None:
+        QTest.mouseClick(self.view.clear_button, Qt.MouseButton.LeftButton)
+        QTest.qWait(20)
+
+    def test_clear_shows_styled_notice_above_input(self) -> None:
+        notice = self.view.clear_notice
+        self.assertFalse(notice.isVisible())
+        self._clear_all()
+        self.assertTrue(notice.isVisible())
+
+        input_geometry = self.view.input.geometry()
+        self.assertEqual(notice.x(), input_geometry.x())
+        self.assertEqual(notice.width(), input_geometry.width())
+        self.assertEqual(
+            input_geometry.y() - (notice.y() + notice.height()),
+            theme.NOTICE_GAP,
+        )
+        self.assertTrue(self.view.rect().contains(notice.geometry()))
+
+        self.assertEqual(notice.text_label.text(), "已清空")
+        self.assertEqual(notice.text_label.font().pixelSize(), 15)
+        self.assertEqual(
+            notice.text_label.palette().color(
+                notice.text_label.foregroundRole()
+            ).name(),
+            theme.TEXT_WHITE.name(),
+        )
+        self.assertEqual(notice.undo_button.text(), "撤销")
+        self.assertEqual(notice.undo_button.font().pixelSize(), 15)
+        self.assertEqual(
+            notice.undo_button.font().weight(),
+            theme.FONT_WEIGHT_MEDIUM,
+        )
+        self.assertEqual(
+            notice.undo_button.focusPolicy(),
+            Qt.FocusPolicy.NoFocus,
+        )
+        self.assertEqual(
+            self.view._clear_notice_timer.interval(),
+            theme.NOTICE_LIFETIME_MS,
+        )
+        self.assertTrue(self.view._clear_notice_timer.isSingleShot())
+        self.assertTrue(self.view._clear_notice_timer.isActive())
+
+    def test_undo_button_restores_items_and_hides_notice(self) -> None:
+        expected = self.store.items()
+        self._clear_all()
+        notice = self.view.clear_notice
+
+        QTest.mouseClick(notice.undo_button, Qt.MouseButton.LeftButton)
+        QTest.qWait(20)
+        self.assertFalse(notice.isVisible())
+        self.assertEqual(self.store.items(), expected)
+        self.assertTrue(self.view.history.can_redo)
+
+    def test_undo_hides_notice_immediately(self) -> None:
+        expected = self.store.items()
+        self._clear_all()
+        notice = self.view.clear_notice
+        self.assertTrue(notice.isVisible())
+
+        self.assertTrue(self.view.undo())
+        self.assertFalse(notice.isVisible())
+        self.assertEqual(self.store.items(), expected)
+
+    def test_timeout_hides_notice_but_keeps_undo_history(self) -> None:
+        expected = self.store.items()
+        self._clear_all()
+        notice = self.view.clear_notice
+
+        self.view._clear_notice_timer.setInterval(0)
+        self.view._clear_notice_timer.start()
+        QTest.qWait(20)
+        self.assertFalse(notice.isVisible())
+        self.assertTrue(self.view.history.can_undo)
+
+        self.assertTrue(self.view.undo())
+        self.assertEqual(self.store.items(), expected)
+
+    def test_new_add_hides_notice(self) -> None:
+        self._clear_all()
+        notice = self.view.clear_notice
+        self.assertTrue(notice.isVisible())
+
+        self.view.input.setText("new")
+        QTest.keyClick(self.view.input, Qt.Key.Key_Return)
+        QTest.qWait(20)
+        self.assertFalse(notice.isVisible())
+        self.assertEqual(
+            [item.text for item in self.store.items()],
+            ["new"],
+        )
+
+    def test_notice_repositions_at_minimum_with_four_line_input(self) -> None:
+        self.view.resize(280, 280)
+        self.view.input.setText(
+            "\n".join(f"line {index}" for index in range(10))
+        )
+        QTest.qWait(30)
+        self.assertEqual(self.view.input.height(), 122)
+
+        self._clear_all()
+        notice = self.view.clear_notice
+        input_geometry = self.view.input.geometry()
+        self.assertTrue(notice.isVisible())
+        self.assertEqual(notice.width(), input_geometry.width())
+        self.assertEqual(
+            input_geometry.y() - (notice.y() + notice.height()),
+            theme.NOTICE_GAP,
+        )
+        self.assertTrue(self.view.rect().contains(notice.geometry()))
+
+        self.view.resize(320, 420)
+        QApplication.processEvents()
+        self.assertEqual(
+            notice.width(),
+            self.view.input.geometry().width(),
+        )
+        self.assertTrue(self.view.rect().contains(notice.geometry()))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -22,7 +22,7 @@ from todotoday.data import TodoStore
 from todotoday.ui import theme
 from todotoday.ui.empty_state import EmptyStateWidget
 from todotoday.ui.multiline_edit import AutoGrowingTextEdit
-from todotoday.ui.overlays import HoverTip
+from todotoday.ui.overlays import ClearNotice, HoverTip
 from todotoday.ui.todo_row import TodoRow
 from todotoday.ui.top_bar import ClearButton, TopBar
 from todotoday.ui.undo_history import UndoHistory
@@ -190,6 +190,15 @@ class TodoView(QWidget):
         self._clear_button.hover_entered.connect(self._schedule_clear_tip)
         self._clear_button.hover_left.connect(self._hide_clear_tip)
 
+        self._clear_notice = ClearNotice(self)
+        self._clear_notice.undo_requested.connect(self._undo_from_notice)
+        self._clear_notice_timer = QTimer(self)
+        self._clear_notice_timer.setSingleShot(True)
+        self._clear_notice_timer.setInterval(theme.NOTICE_LIFETIME_MS)
+        self._clear_notice_timer.timeout.connect(self._hide_clear_notice)
+        self._input.heightChanged.connect(self._position_clear_notice)
+        self._clear_notice.hide()
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(*theme.TODO_VIEW_MARGINS)
         layout.setSpacing(0)
@@ -209,6 +218,7 @@ class TodoView(QWidget):
     def hideEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
         self._hover_timer.stop()
         self._hide_clear_tip()
+        self._hide_clear_notice()
         for row in self._rows_by_id.values():
             row.set_delete_hovered(False)
         super().hideEvent(event)
@@ -221,6 +231,9 @@ class TodoView(QWidget):
         if getattr(self, "_clear_tip", None) is not None:
             if self._clear_tip.isVisible():
                 self._position_clear_tip()
+        if getattr(self, "_clear_notice", None) is not None:
+            if self._clear_notice.isVisible():
+                self._position_clear_notice()
 
     def eventFilter(self, watched, event) -> bool:  # noqa: ANN001 - Qt 事件
         if (
@@ -271,6 +284,10 @@ class TodoView(QWidget):
     def clear_tooltip(self) -> HoverTip:
         return self._clear_tip
 
+    @property
+    def clear_notice(self) -> ClearNotice:
+        return self._clear_notice
+
     def refresh(self) -> None:
         """按 store.items() 重建行并切换空状态/列表页。"""
         self._editing_item_id = None
@@ -302,6 +319,7 @@ class TodoView(QWidget):
         self._hide_clear_tip()
 
     def _toggle_item(self, item_id: str) -> None:
+        self._hide_clear_notice()
         self._commit_active_edit()
         before = self._store.snapshot()
         try:
@@ -313,6 +331,7 @@ class TodoView(QWidget):
         self._release_input_focus()
 
     def _delete_item(self, item_id: str) -> None:
+        self._hide_clear_notice()
         self._commit_active_edit()
         before = self._store.snapshot()
         try:
@@ -324,6 +343,7 @@ class TodoView(QWidget):
         self._release_input_focus()
 
     def _begin_edit(self, item_id: str) -> None:
+        self._hide_clear_notice()
         self._commit_active_edit()
         row = self._rows_by_id.get(item_id)
         if row is None:
@@ -334,6 +354,7 @@ class TodoView(QWidget):
         self._scroll_area.ensureWidgetVisible(row)
 
     def _save_edit(self, item_id: str, text: str) -> None:
+        self._hide_clear_notice()
         row = self._rows_by_id.get(item_id)
         if row is None:
             self._editing_item_id = None
@@ -404,6 +425,7 @@ class TodoView(QWidget):
         self._list_content.adjustSize()
 
     def _cancel_edit(self, item_id: str) -> None:
+        self._hide_clear_notice()
         row = self._rows_by_id.get(item_id)
         if row is not None:
             row.finish_edit()
@@ -423,6 +445,7 @@ class TodoView(QWidget):
         if not text.strip():
             self._input.clear()
             return
+        self._hide_clear_notice()
         before = self._store.snapshot()
         try:
             item = self._store.add(text)
@@ -437,6 +460,7 @@ class TodoView(QWidget):
 
     def clear_all(self) -> None:
         """清空全部待办；空列表不产生历史，也不写盘。"""
+        self._hide_clear_notice()
         self._commit_active_edit()
         if not self._store.items():
             return
@@ -448,9 +472,11 @@ class TodoView(QWidget):
         self._history.record(before)
         self.refresh()
         self._release_input_focus()
+        self._show_clear_notice()
 
     def undo(self) -> bool:
         """撤销最近一次列表改动；没有历史时不写盘。"""
+        self._hide_clear_notice()
         self._commit_active_edit()
         try:
             changed = self._history.undo(
@@ -465,6 +491,7 @@ class TodoView(QWidget):
 
     def redo(self) -> bool:
         """重做最近一次被撤销的列表改动；没有历史时不写盘。"""
+        self._hide_clear_notice()
         self._commit_active_edit()
         try:
             changed = self._history.redo(
@@ -476,6 +503,31 @@ class TodoView(QWidget):
         if changed:
             self.refresh()
         return changed
+
+    def _show_clear_notice(self) -> None:
+        self._clear_notice_timer.stop()
+        self._position_clear_notice()
+        self._clear_notice.show()
+        self._clear_notice.raise_()
+        self._clear_notice_timer.start()
+
+    def _position_clear_notice(self) -> None:
+        width = self._input.width()
+        height = self._clear_notice.sizeHint().height()
+        self._clear_notice.setGeometry(
+            self._input.x(),
+            self._input.y() - theme.NOTICE_GAP - height,
+            width,
+            height,
+        )
+
+    def _hide_clear_notice(self) -> None:
+        self._clear_notice_timer.stop()
+        self._clear_notice.hide()
+
+    def _undo_from_notice(self) -> None:
+        self._hide_clear_notice()
+        self.undo()
 
     def _scroll_to_new_item(self) -> None:
         if self._new_item_id is None:
