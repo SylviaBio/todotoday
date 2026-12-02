@@ -184,13 +184,13 @@ class FloatingWindowTest(unittest.TestCase):
         self.window.set_content_widget(None)
         self.assertIsNone(self.window.content_widget())
 
-    def test_quit_shortcuts_are_explicit_and_persist(self) -> None:
+    def test_only_quit_shortcut_is_explicit_and_persists(self) -> None:
         install_shortcuts(_APP, self.window)
         gc.collect()
         shortcuts = self.window.findChildren(QShortcut)
         keys = {shortcut.key().toString() for shortcut in shortcuts}
         self.assertIn("Ctrl+Q", keys)
-        self.assertIn("Esc", keys)
+        self.assertNotIn("Esc", keys)
 
 
 if __name__ == "__main__":
