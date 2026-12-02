@@ -89,7 +89,7 @@ class TodoRowTest(unittest.TestCase):
             first_row.label.font().pixelSize(),
             theme.FONT_SIZE_BODY,
         )
-        self.assertAlmostEqual(first_row.height(), 42, delta=1)
+        self.assertAlmostEqual(first_row.height(), 40, delta=1)
         self.assertEqual(
             second_row.geometry().top() - first_row.geometry().top(),
             first_row.height(),

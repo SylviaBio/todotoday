@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import math
-
 from PySide6.QtCore import QEvent, QPointF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QFont,
-    QFontMetrics,
     QPainter,
     QTextLayout,
     QTextOption,
@@ -25,6 +22,7 @@ class WrappingLabel(QWidget):
     """
 
     clicked = Signal()
+    LINE_HEIGHT = theme.BODY_LINE_HEIGHT
 
     def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -78,8 +76,10 @@ class WrappingLabel(QWidget):
 
     def minimumSizeHint(self) -> QSize:
         margins = self.contentsMargins()
-        line_height = QFontMetrics(self.font()).height()
-        return QSize(0, line_height + margins.top() + margins.bottom())
+        return QSize(
+            0,
+            self.LINE_HEIGHT + margins.top() + margins.bottom(),
+        )
 
     def paintEvent(self, event: QEvent) -> None:  # noqa: ANN001 - Qt 事件
         if not self._text:
@@ -138,17 +138,15 @@ class WrappingLabel(QWidget):
                 break
             line.setLineWidth(width)
             line.setPosition(QPointF(0.0, y))
-            y += line.height()
+            y += self.LINE_HEIGHT
         layout.endLayout()
         return layout
 
     def _text_height(self, width: int) -> int:
         if not self._text:
-            return QFontMetrics(self.font()).height()
+            return self.LINE_HEIGHT
         layout = self._build_layout(width)
-        return math.ceil(
-            sum(layout.lineAt(index).height() for index in range(layout.lineCount()))
-        )
+        return layout.lineCount() * self.LINE_HEIGHT
 
 
 def _normalize_newlines(text: str) -> str:

@@ -115,7 +115,7 @@ class ClearButton(QAbstractButton):
         super().changeEvent(event)
 
     def _icon_pen(self, color: QColor) -> QPen:
-        pen = QPen(color, 1.4)
+        pen = QPen(color, theme.TRASH_STROKE_WIDTH)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         return pen
@@ -132,29 +132,37 @@ class ClearButton(QAbstractButton):
 
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.save()
+        inset = (self.SIZE - theme.TRASH_ICON_SIZE) / 2.0
+        painter.translate(inset, inset)
+        scale = theme.TRASH_ICON_SIZE / theme.TRASH_VIEWBOX
+        painter.scale(scale, scale)
         painter.setPen(self._icon_pen(color))
         painter.setBrush(Qt.BrushStyle.NoBrush)
 
-        lid = QPainterPath()
-        lid.moveTo(10.5, 7.8)
-        lid.lineTo(11.5, 5.8)
-        lid.lineTo(14.5, 5.8)
-        lid.lineTo(15.5, 7.8)
-        painter.drawPath(lid)
+        painter.drawLine(QPointF(4, 7), QPointF(20, 7))
 
-        painter.drawLine(QPointF(7.3, 8.0), QPointF(18.7, 8.0))
+        handle = QPainterPath()
+        handle.moveTo(9, 7)
+        handle.lineTo(9, 5)
+        handle.quadTo(9, 4, 10, 4)
+        handle.lineTo(14, 4)
+        handle.quadTo(15, 4, 15, 5)
+        handle.lineTo(15, 7)
+        painter.drawPath(handle)
 
         body = QPainterPath()
-        body.moveTo(9.0, 10.3)
-        body.lineTo(9.9, 19.4)
-        body.quadTo(10.0, 20.2, 10.8, 20.2)
-        body.lineTo(15.2, 20.2)
-        body.quadTo(16.0, 20.2, 16.1, 19.4)
-        body.lineTo(17.0, 10.3)
+        body.moveTo(5, 7)
+        body.lineTo(6, 19)
+        body.quadTo(6, 20, 7, 20)
+        body.lineTo(17, 20)
+        body.quadTo(18, 20, 18, 19)
+        body.lineTo(19, 7)
         painter.drawPath(body)
 
-        painter.drawLine(QPointF(12.0, 12.8), QPointF(12.3, 17.8))
-        painter.drawLine(QPointF(14.0, 12.8), QPointF(13.7, 17.8))
+        painter.drawLine(QPointF(10, 11), QPointF(10, 17))
+        painter.drawLine(QPointF(14, 11), QPointF(14, 17))
+        painter.restore()
 
 
 class TopBar(QWidget):

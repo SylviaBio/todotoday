@@ -27,7 +27,7 @@ class EmptyStateWidgetTest(unittest.TestCase):
 
     def test_line_spacing_and_alignment_follow_theme(self) -> None:
         widget = EmptyStateWidget()
-        self.assertEqual(widget.LINE_SPACING, 42)
+        self.assertEqual(widget.LINE_SPACING, 40)
         self.assertEqual(widget.LINE_SPACING, theme.EMPTY_LINE_SPACING)
         self.assertEqual(widget.HORIZONTAL_MARGIN, 0)
         self.assertEqual(widget.LINE_COLOR.alpha(), 46)

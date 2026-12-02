@@ -37,7 +37,7 @@ class TodoInputTest(unittest.TestCase):
         return self.input.height()
 
     def test_input_uses_visual_theme(self) -> None:
-        self.assertEqual(self.one_line_height, 50)
+        self.assertEqual(self.one_line_height, 48)
         self.assertEqual(self.input.font().pixelSize(), theme.FONT_SIZE_INPUT)
         self.assertEqual(
             self.input.palette().color(
@@ -249,7 +249,7 @@ class TodoInputTest(unittest.TestCase):
                 view.input.height(),
                 4 * theme.INPUT_LINE_HEIGHT + theme.INPUT_CHROME_HEIGHT,
             )
-            self.assertEqual(view.input.height(), 122)
+            self.assertEqual(view.input.height(), 114)
             self.assertGreater(pages.height(), 50)
             self.assertLessEqual(
                 view.input.geometry().bottom(),

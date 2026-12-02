@@ -154,7 +154,7 @@ class ClearNoticeTest(unittest.TestCase):
         self.assertTrue(self.view.rect().contains(notice.geometry()))
 
         self.assertEqual(notice.text_label.text(), "已清空")
-        self.assertEqual(notice.text_label.font().pixelSize(), 15)
+        self.assertEqual(notice.text_label.font().pixelSize(), 14)
         self.assertEqual(
             notice.text_label.palette().color(
                 notice.text_label.foregroundRole()
@@ -162,7 +162,7 @@ class ClearNoticeTest(unittest.TestCase):
             theme.TEXT_WHITE.name(),
         )
         self.assertEqual(notice.undo_button.text(), "撤销")
-        self.assertEqual(notice.undo_button.font().pixelSize(), 15)
+        self.assertEqual(notice.undo_button.font().pixelSize(), 14)
         self.assertEqual(
             notice.undo_button.font().weight(),
             theme.FONT_WEIGHT_MEDIUM,
@@ -233,7 +233,7 @@ class ClearNoticeTest(unittest.TestCase):
             "\n".join(f"line {index}" for index in range(10))
         )
         QTest.qWait(30)
-        self.assertEqual(self.view.input.height(), 122)
+        self.assertEqual(self.view.input.height(), 114)
 
         self._clear_all()
         notice = self.view.clear_notice
