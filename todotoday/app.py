@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication
 from todotoday.data import TodoStore, default_data_path
 from todotoday.ui.floating_window import FloatingWindow
 from todotoday.ui.todo_view import TodoView
+from todotoday.ui.undo_shortcuts import UndoRedoShortcuts
 
 INITIAL_SIZE = QSize(320, 420)
 # M3：240x200 可容纳底部输入框和列表区。
@@ -43,6 +44,10 @@ def install_shortcuts(app: QApplication, window: FloatingWindow) -> None:
     # Esc 不再退出应用；输入框内由 TodoInput 自行清空并失焦。
     quit_shortcut = QShortcut(QKeySequence("Ctrl+Q"), window)
     quit_shortcut.activated.connect(app.quit)
+
+    view = window.content_widget()
+    if isinstance(view, TodoView):
+        UndoRedoShortcuts(app, window, view)
 
 
 def main(argv: list[str] | None = None) -> int:
