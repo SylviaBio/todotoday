@@ -25,7 +25,7 @@ class UndoRedoShortcutsTest(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.path = Path(self._tmp.name) / "todos.json"
         self.store = TodoStore(self.path)
-        self.window = create_main_window(self.store)
+        self.window = create_main_window(self.store, animations_enabled=False)
         self.window.resize(320, 420)
         install_shortcuts(_APP, self.window)
         self.window.show()

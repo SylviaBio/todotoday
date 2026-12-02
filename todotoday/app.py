@@ -18,7 +18,11 @@ INITIAL_SIZE = QSize(320, 420)
 MINIMUM_SIZE = QSize(280, 280)
 
 
-def create_main_window(store: TodoStore | None = None) -> FloatingWindow:
+def create_main_window(
+    store: TodoStore | None = None,
+    *,
+    animations_enabled: bool = True,
+) -> FloatingWindow:
     if store is None:
         store = TodoStore(default_data_path())
 
@@ -26,7 +30,9 @@ def create_main_window(store: TodoStore | None = None) -> FloatingWindow:
     window.setWindowTitle("TodoToday")
     window.resize(INITIAL_SIZE)
     window.setMinimumSize(MINIMUM_SIZE)
-    window.set_content_widget(TodoView(store))
+    window.set_content_widget(
+        TodoView(store, animations_enabled=animations_enabled)
+    )
     _center_on_primary_screen(window)
     return window
 

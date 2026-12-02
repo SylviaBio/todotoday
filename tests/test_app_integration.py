@@ -31,7 +31,7 @@ class AppIntegrationTest(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.path = Path(self._tmp.name) / "todos.json"
         self.store = TodoStore(self.path)
-        self.window = create_main_window(self.store)
+        self.window = create_main_window(self.store, animations_enabled=False)
 
     def tearDown(self) -> None:
         self.window.close()
@@ -50,7 +50,7 @@ class AppIntegrationTest(unittest.TestCase):
 
     def test_injected_store_does_not_touch_default_path(self) -> None:
         with mock.patch("todotoday.app.default_data_path") as default_path:
-            window = create_main_window(self.store)
+            window = create_main_window(self.store, animations_enabled=False)
             default_path.assert_not_called()
         window.close()
         window.deleteLater()
@@ -59,7 +59,7 @@ class AppIntegrationTest(unittest.TestCase):
         with mock.patch(
             "todotoday.app.default_data_path", return_value=self.path
         ) as default_path:
-            window = create_main_window()
+            window = create_main_window(animations_enabled=False)
             view = window.content_widget()
             self.assertEqual(view.store.path, self.path)
             default_path.assert_called_once()

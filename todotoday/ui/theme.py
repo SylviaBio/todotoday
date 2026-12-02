@@ -132,6 +132,20 @@ NOTICE_PADDING_HORIZONTAL = 14
 NOTICE_LIFETIME_MS = 5000
 
 
+# ---- 动效 ---------------------------------------------------------
+
+COMPLETE_CIRCLE_MS = 150
+COMPLETE_TEXT_MS = 200
+COMPLETE_PAUSE_MS = 40
+COMPLETE_COLLAPSE_MS = 140
+COMPLETE_REVEAL_MS = 120
+DELETE_ROW_MS = 120
+ADD_ROW_MS = 140
+HOVER_ICON_MS = 100
+OVERLAY_IN_MS = 120
+OVERLAY_OUT_MS = 90
+
+
 def rgba(color: QColor) -> str:
     """返回 Qt 样式表可用的不透明/半透明颜色。"""
     return (

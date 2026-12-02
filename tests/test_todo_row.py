@@ -25,7 +25,7 @@ class TodoRowTest(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.path = Path(self._tmp.name) / "todos.json"
         self.store = TodoStore(self.path)
-        self.view = TodoView(self.store)
+        self.view = TodoView(self.store, animations_enabled=False)
         self.view.resize(320, 420)
         self.view.show()
         QApplication.processEvents()
@@ -57,7 +57,7 @@ class TodoRowTest(unittest.TestCase):
         row = self._row_for(first.id)
         self.assertTrue(row.circle.is_completed())
         self.assertTrue(row.label.is_completed())
-        self.assertTrue(row.label._display_font().strikeOut())
+        self.assertEqual(row.label.completion_progress(), 1.0)
         self.assertTrue(TodoStore(self.path).get(first.id).completed)
 
         QTest.mouseClick(row.circle, Qt.MouseButton.LeftButton)
@@ -70,7 +70,7 @@ class TodoRowTest(unittest.TestCase):
         row = self._row_for(first.id)
         self.assertFalse(row.circle.is_completed())
         self.assertFalse(row.label.is_completed())
-        self.assertFalse(row.label._display_font().strikeOut())
+        self.assertEqual(row.label.completion_progress(), 0.0)
 
     def test_row_uses_designed_metrics_and_zero_gap(self) -> None:
         first = self.store.add("first")
@@ -327,7 +327,7 @@ class TodoRowTest(unittest.TestCase):
         item = self.store.add("persisted")
         self.store.toggle_completed(item.id)
         other_store = TodoStore(self.path)
-        other_view = TodoView(other_store)
+        other_view = TodoView(other_store, animations_enabled=False)
         other_view.resize(320, 420)
         other_view.show()
         QApplication.processEvents()
