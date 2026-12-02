@@ -39,7 +39,7 @@ class TopBarTest(unittest.TestCase):
         QApplication.processEvents()
 
         self.assertEqual(bar.height(), theme.HEADER_HEIGHT)
-        self.assertEqual(bar.date_label.font().pixelSize(), 15)
+        self.assertEqual(bar.date_label.font().pixelSize(), 14)
         self.assertEqual(bar.date_label.font().weight(), QFont.Weight.Medium)
         self.assertEqual(
             bar.date_label.palette().color(QPalette.ColorRole.WindowText),

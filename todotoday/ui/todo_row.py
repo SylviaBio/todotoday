@@ -156,15 +156,6 @@ class DeleteButton(QAbstractButton):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
         hovered = self.underMouse()
-        if hovered:
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(theme.DELETE_HOVER_BACKGROUND)
-            painter.drawRoundedRect(
-                QRectF(0, 0, self.SIZE, self.SIZE),
-                theme.DELETE_HOVER_RADIUS,
-                theme.DELETE_HOVER_RADIUS,
-            )
-
         color = theme.ACCENT_DARK if hovered else theme.ICON_MUTED
         pen = QPen(color, 1.5)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
