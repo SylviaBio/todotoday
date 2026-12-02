@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QApplication, QScrollArea, QStackedWidget
 from todotoday.data import TodoStore
 from todotoday.ui.empty_state import EmptyStateWidget
 from todotoday.ui.floating_window import FloatingWindow
-from todotoday.ui.todo_row import TodoRow
+from todotoday.ui.todo_row import TodoEdit, TodoRow
 from todotoday.ui.todo_view import TodoView
 from todotoday.ui.wrapping_label import WrappingLabel
 
@@ -392,6 +392,101 @@ class TodoViewTest(unittest.TestCase):
 
         self.assertTrue(self.view.undo())
         self.assertEqual(self.store.items(), [])
+
+    # ---- 清空全部 -------------------------------------------------
+
+    def test_clear_button_is_disabled_when_empty(self) -> None:
+        self.assertFalse(self.view.clear_button.isEnabled())
+        self._add("one")
+        self.assertTrue(self.view.clear_button.isEnabled())
+        self.view.clear_all()
+        self.assertFalse(self.view.clear_button.isEnabled())
+
+    def test_clear_all_removes_everything_and_undo_restores(self) -> None:
+        first = self.store.add("first")
+        second = self.store.add("second")
+        self.store.set_completed(second.id, True)
+        self.view.refresh()
+        QApplication.processEvents()
+        expected = self.store.items()
+
+        QTest.mouseClick(
+            self.view.clear_button, Qt.MouseButton.LeftButton
+        )
+        QTest.qWait(20)
+
+        self.assertEqual(self.store.items(), [])
+        self.assertEqual(TodoStore(self.path).items(), [])
+        self.assertIs(self.pages.currentWidget(), self.empty)
+        self.assertEqual(self._row_texts(), [])
+        self.assertFalse(self.view.clear_button.isEnabled())
+
+        self.assertTrue(self.view.undo())
+        self.assertEqual(self.store.items(), expected)
+        self.assertEqual(TodoStore(self.path).items(), expected)
+        self.assertEqual(
+            [item.id for item in self.store.items()],
+            [first.id, second.id],
+        )
+        self.assertFalse(self.store.get(first.id).completed)
+        self.assertTrue(self.store.get(second.id).completed)
+        self.assertIs(self.pages.currentWidget(), self.scroll)
+        self.assertTrue(self.view.clear_button.isEnabled())
+
+        self.assertTrue(self.view.redo())
+        self.assertEqual(self.store.items(), [])
+        self.assertEqual(TodoStore(self.path).items(), [])
+        self.assertIs(self.pages.currentWidget(), self.empty)
+        self.assertFalse(self.view.clear_button.isEnabled())
+
+    def test_clear_all_commits_active_edit_first(self) -> None:
+        item = self.store.add("original")
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._start_edit(item.id)
+        row.editor.setText("edited")
+
+        QTest.mouseClick(
+            self.view.clear_button, Qt.MouseButton.LeftButton
+        )
+        QTest.qWait(20)
+
+        self.assertEqual(self.store.items(), [])
+        self.assertEqual(self.view.findChildren(TodoEdit), [])
+        self.assertIs(self.pages.currentWidget(), self.empty)
+
+        self.assertTrue(self.view.undo())
+        restored = self.store.items()[0]
+        self.assertEqual(restored.text, "edited")
+        self.assertIs(self.pages.currentWidget(), self.scroll)
+
+        self.assertTrue(self.view.undo())
+        self.assertEqual(self.store.get(item.id).text, "original")
+
+    def test_clear_all_on_empty_list_does_not_create_history(self) -> None:
+        self.assertFalse(self.path.exists())
+        self.view.clear_all()
+        self.assertFalse(self.view.history.can_undo)
+        self.assertFalse(self.path.exists())
+
+    def test_clear_button_fits_at_minimum_size(self) -> None:
+        self.store.add("long " + "A" * 200)
+        self.view.resize(240, 200)
+        self.view.refresh()
+        QApplication.processEvents()
+
+        button = self.view.clear_button
+        self.assertTrue(button.isVisible())
+        self.assertTrue(button.isEnabled())
+        self.assertGreater(button.height(), 0)
+        self.assertLessEqual(button.geometry().right(), self.view.width())
+        self.assertGreater(self.pages.height(), 50)
+        self.assertLess(button.geometry().bottom(), self.pages.geometry().top())
+        self.assertLessEqual(
+            self.input.geometry().bottom(),
+            self.view.height(),
+        )
+        self.assertFalse(self.scroll.horizontalScrollBar().isVisible())
 
     # ---- 拖动事件冒泡 ---------------------------------------------
 

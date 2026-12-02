@@ -6,6 +6,8 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QCursor, QKeyEvent
 from PySide6.QtWidgets import (
     QFrame,
+    QHBoxLayout,
+    QPushButton,
     QScrollArea,
     QSizePolicy,
     QStackedWidget,
@@ -30,6 +32,23 @@ QPlainTextEdit {
 }
 QPlainTextEdit:focus {
     border-color: #B59B63;
+}
+"""
+
+_CLEAR_BUTTON_STYLE = """
+QPushButton#clearAllButton {
+    background: #FFFDF5;
+    border: 1px solid #D8C8A5;
+    border-radius: 3px;
+    padding: 2px 8px;
+    color: #6A5A42;
+}
+QPushButton#clearAllButton:hover {
+    border-color: #B59B63;
+}
+QPushButton#clearAllButton:disabled {
+    border-color: #E6D9B8;
+    color: #B8AA90;
 }
 """
 
@@ -127,9 +146,28 @@ class TodoView(QWidget):
         self._input = TodoInput(self)
         self._input.returnPressed.connect(self.add_current_text)
 
+        self._clear_button = QPushButton("清空全部", self)
+        self._clear_button.setObjectName("clearAllButton")
+        self._clear_button.setAccessibleName("清空全部待办")
+        self._clear_button.setToolTip("清空全部待办")
+        self._clear_button.setStyleSheet(_CLEAR_BUTTON_STYLE)
+        self._clear_button.setFixedHeight(24)
+        self._clear_button.setSizePolicy(
+            QSizePolicy.Policy.Fixed,
+            QSizePolicy.Policy.Fixed,
+        )
+        self._clear_button.clicked.connect(self.clear_all)
+
+        toolbar = QHBoxLayout()
+        toolbar.setContentsMargins(0, 0, 0, 0)
+        toolbar.setSpacing(0)
+        toolbar.addStretch(1)
+        toolbar.addWidget(self._clear_button)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
+        layout.addLayout(toolbar)
         layout.addWidget(self._pages, 1)
         layout.addWidget(self._input, 0)
 
@@ -174,6 +212,10 @@ class TodoView(QWidget):
     def input(self) -> TodoInput:
         return self._input
 
+    @property
+    def clear_button(self) -> QPushButton:
+        return self._clear_button
+
     def refresh(self) -> None:
         """按 store.items() 重建行并切换空状态/列表页。"""
         self._editing_item_id = None
@@ -201,6 +243,7 @@ class TodoView(QWidget):
         self._pages.setCurrentWidget(
             self._scroll_area if items else self._empty_state
         )
+        self._clear_button.setEnabled(bool(items))
 
     def _toggle_item(self, item_id: str) -> None:
         self._commit_active_edit()
@@ -298,6 +341,19 @@ class TodoView(QWidget):
         self.refresh()
         self._input.setFocus()
         QTimer.singleShot(0, self._scroll_to_new_item)
+
+    def clear_all(self) -> None:
+        """清空全部待办；空列表不产生历史，也不写盘。"""
+        self._commit_active_edit()
+        if not self._store.items():
+            return
+        before = self._store.snapshot()
+        try:
+            self._store.clear()
+        except OSError:
+            return
+        self._history.record(before)
+        self.refresh()
 
     def undo(self) -> bool:
         """撤销最近一次列表改动；没有历史时不写盘。"""
