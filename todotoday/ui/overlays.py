@@ -2,19 +2,16 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, QSize, Qt, Signal
-from PySide6.QtGui import (
-    QFontMetrics,
-    QPainter,
-    QPaintEvent,
-    QPalette,
+from PySide6.QtCore import (
+    QEasingCurve,
+    QRectF,
+    QSize,
+    Qt,
+    QVariantAnimation,
+    Signal,
 )
-from PySide6.QtWidgets import (
-    QHBoxLayout,
-    QLabel,
-    QPushButton,
-    QWidget,
-)
+from PySide6.QtGui import QFontMetrics, QPainter, QPaintEvent
+from PySide6.QtWidgets import QAbstractButton, QHBoxLayout, QWidget
 
 from todotoday.ui import theme
 
@@ -34,6 +31,62 @@ class HoverTip(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setFont(theme.font_for(theme.FONT_SIZE_TOOLTIP))
         self.setFixedSize(self.sizeHint())
+        self._opacity = 0.0
+        self._fade_target = 0.0
+        self._fade = QVariantAnimation(self)
+        self._fade.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._fade.valueChanged.connect(
+            lambda value: self.set_opacity(float(value))
+        )
+        self._fade.finished.connect(self._on_fade_finished)
+
+    def opacity(self) -> float:
+        return self._opacity
+
+    def set_opacity(self, opacity: float) -> None:
+        opacity = min(1.0, max(0.0, float(opacity)))
+        if opacity == self._opacity:
+            return
+        self._opacity = opacity
+        self.update()
+
+    def fade_in(self, animated: bool = True) -> None:
+        self._fade_target = 1.0
+        if not self.isVisible():
+            self.show()
+        if not animated:
+            self._fade.stop()
+            self.set_opacity(1.0)
+            return
+        self._run_fade(1.0, theme.OVERLAY_IN_MS)
+
+    def fade_out(self, animated: bool = True) -> None:
+        self._fade_target = 0.0
+        if not animated:
+            self._fade.stop()
+            self.set_opacity(0.0)
+            self.hide()
+            return
+        if not self.isVisible():
+            return
+        self._run_fade(0.0, theme.OVERLAY_OUT_MS)
+
+    def finish_animation(self) -> None:
+        self._fade.stop()
+        self.set_opacity(self._fade_target)
+        if self._fade_target <= 0:
+            self.hide()
+
+    def _run_fade(self, target: float, duration: int) -> None:
+        self._fade.stop()
+        self._fade.setStartValue(self._opacity)
+        self._fade.setEndValue(target)
+        self._fade.setDuration(duration)
+        self._fade.start()
+
+    def _on_fade_finished(self) -> None:
+        if self._fade_target <= 0:
+            self.hide()
 
     def sizeHint(self) -> QSize:
         metrics = QFontMetrics(self.font())
@@ -46,6 +99,7 @@ class HoverTip(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setOpacity(self._opacity)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(theme.ACCENT_DARK)
         painter.drawRoundedRect(
@@ -61,6 +115,107 @@ class HoverTip(QWidget):
         )
 
 
+class _NoticeLabel(QWidget):
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._text = text
+        self._opacity = 1.0
+        self.setFont(theme.font_for(theme.FONT_SIZE_NOTICE))
+        self.setAttribute(
+            Qt.WidgetAttribute.WA_TransparentForMouseEvents,
+            True,
+        )
+
+    def text(self) -> str:
+        return self._text
+
+    def color(self):
+        return theme.TEXT_WHITE
+
+    def opacity(self) -> float:
+        return self._opacity
+
+    def set_opacity(self, opacity: float) -> None:
+        opacity = min(1.0, max(0.0, float(opacity)))
+        if opacity == self._opacity:
+            return
+        self._opacity = opacity
+        self.update()
+
+    def sizeHint(self) -> QSize:
+        metrics = QFontMetrics(self.font())
+        return QSize(
+            metrics.horizontalAdvance(self._text),
+            metrics.height(),
+        )
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        painter.setOpacity(self._opacity)
+        painter.setPen(theme.TEXT_WHITE)
+        painter.drawText(
+            self.rect(),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            self._text,
+        )
+
+
+class _NoticeUndoButton(QAbstractButton):
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("clearNoticeUndo")
+        self.setText(text)
+        self._opacity = 1.0
+        self.setFont(
+            theme.font_for(
+                theme.FONT_SIZE_NOTICE,
+                theme.FONT_WEIGHT_MEDIUM,
+            )
+        )
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setAccessibleName("撤销清空")
+
+    def opacity(self) -> float:
+        return self._opacity
+
+    def set_opacity(self, opacity: float) -> None:
+        opacity = min(1.0, max(0.0, float(opacity)))
+        if opacity == self._opacity:
+            return
+        self._opacity = opacity
+        self.update()
+
+    def sizeHint(self) -> QSize:
+        metrics = QFontMetrics(self.font())
+        return QSize(
+            metrics.horizontalAdvance(self.text()),
+            metrics.height(),
+        )
+
+    def enterEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        painter.setOpacity(self._opacity)
+        painter.setPen(
+            theme.TEXT_WHITE
+            if self.underMouse()
+            else theme.NOTICE_UNDO_TEXT
+        )
+        painter.drawText(
+            self.rect(),
+            Qt.AlignmentFlag.AlignCenter,
+            self.text(),
+        )
+
+
 class ClearNotice(QWidget):
     """清空全部后叠加在输入框上方的“已清空 · 撤销”提示条。"""
 
@@ -73,42 +228,19 @@ class ClearNotice(QWidget):
         super().__init__(parent)
         self.setObjectName("clearNotice")
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._opacity = 0.0
+        self._fade_target = 0.0
+        self._fade = QVariantAnimation(self)
+        self._fade.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._fade.valueChanged.connect(
+            lambda value: self.set_opacity(float(value))
+        )
+        self._fade.finished.connect(self._on_fade_finished)
 
-        self._label = QLabel(self.TEXT, self)
-        self._label.setFont(theme.font_for(theme.FONT_SIZE_NOTICE))
-        palette = self._label.palette()
-        palette.setColor(QPalette.ColorRole.WindowText, theme.TEXT_WHITE)
-        self._label.setPalette(palette)
-        self._label.setAttribute(
-            Qt.WidgetAttribute.WA_TransparentForMouseEvents,
-            True,
-        )
-
-        self._undo_button = QPushButton(self.UNDO_TEXT, self)
-        self._undo_button.setObjectName("clearNoticeUndo")
-        self._undo_button.setFlat(True)
-        self._undo_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._undo_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._undo_button.setFont(
-            theme.font_for(
-                theme.FONT_SIZE_NOTICE,
-                theme.FONT_WEIGHT_MEDIUM,
-            )
-        )
-        self._undo_button.setAccessibleName("撤销清空")
-        self._undo_button.setStyleSheet(
-            f"""
-QPushButton#clearNoticeUndo {{
-    background: transparent;
-    border: none;
-    padding: 0;
-    color: {theme.NOTICE_UNDO_TEXT.name()};
-}}
-QPushButton#clearNoticeUndo:hover {{
-    color: {theme.TEXT_WHITE.name()};
-}}
-"""
-        )
+        self._label = _NoticeLabel(self.TEXT, self)
+        self._undo_button = _NoticeUndoButton(self.UNDO_TEXT, self)
+        self._label.set_opacity(0.0)
+        self._undo_button.set_opacity(0.0)
         self._undo_button.clicked.connect(self.undo_requested.emit)
 
         layout = QHBoxLayout(self)
@@ -124,16 +256,67 @@ QPushButton#clearNoticeUndo:hover {{
         layout.addWidget(self._undo_button, 0)
 
     @property
-    def text_label(self) -> QLabel:
+    def text_label(self) -> _NoticeLabel:
         return self._label
 
     @property
-    def undo_button(self) -> QPushButton:
+    def undo_button(self) -> _NoticeUndoButton:
         return self._undo_button
+
+    def opacity(self) -> float:
+        return self._opacity
+
+    def set_opacity(self, opacity: float) -> None:
+        opacity = min(1.0, max(0.0, float(opacity)))
+        if opacity == self._opacity:
+            return
+        self._opacity = opacity
+        self._label.set_opacity(opacity)
+        self._undo_button.set_opacity(opacity)
+        self.update()
+
+    def fade_in(self, animated: bool = True) -> None:
+        self._fade_target = 1.0
+        if not self.isVisible():
+            self.show()
+        if not animated:
+            self._fade.stop()
+            self.set_opacity(1.0)
+            return
+        self._run_fade(1.0, theme.OVERLAY_IN_MS)
+
+    def fade_out(self, animated: bool = True) -> None:
+        self._fade_target = 0.0
+        if not animated:
+            self._fade.stop()
+            self.set_opacity(0.0)
+            self.hide()
+            return
+        if not self.isVisible():
+            return
+        self._run_fade(0.0, theme.OVERLAY_OUT_MS)
+
+    def finish_animation(self) -> None:
+        self._fade.stop()
+        self.set_opacity(self._fade_target)
+        if self._fade_target <= 0:
+            self.hide()
+
+    def _run_fade(self, target: float, duration: int) -> None:
+        self._fade.stop()
+        self._fade.setStartValue(self._opacity)
+        self._fade.setEndValue(target)
+        self._fade.setDuration(duration)
+        self._fade.start()
+
+    def _on_fade_finished(self) -> None:
+        if self._fade_target <= 0:
+            self.hide()
 
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setOpacity(self._opacity)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(theme.ACCENT_DARK)
         painter.drawRoundedRect(
