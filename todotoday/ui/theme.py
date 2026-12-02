@@ -109,6 +109,8 @@ INPUT_CHROME_HEIGHT = 26
 EDIT_RADIUS = 8
 EDIT_PADDING_VERTICAL = 4
 EDIT_PADDING_HORIZONTAL = 6
+# 内边距与边框共 10px，另留 1px 吸收文档行高取整。
+EDIT_CHROME_HEIGHT = 11
 
 
 # ---- 顶部、悬停提示与清空提示 -------------------------------------

@@ -118,7 +118,7 @@ class AppIntegrationTest(unittest.TestCase):
 
         pages = view.findChild(QStackedWidget, "todoPages")
         input_line = view.findChild(QPlainTextEdit, "todoInput")
-        self.assertGreater(pages.height(), 0)
+        self.assertGreater(pages.height(), 50)
         self.assertGreater(input_line.height(), 0)
         self.assertLessEqual(input_line.geometry().bottom(), view.height())
         self.assertLess(pages.geometry().bottom(), input_line.geometry().top())

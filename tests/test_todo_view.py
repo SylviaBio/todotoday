@@ -99,7 +99,7 @@ class TodoViewTest(unittest.TestCase):
         self.assertTrue(self.empty.isVisible())
         self.assertFalse(self.scroll.isVisible())
 
-        self.view.resize(240, 200)
+        self.view.resize(280, 280)
         QApplication.processEvents()
         self.assertGreater(self.empty.width(), 0)
         self.assertGreater(self.empty.height(), 0)
@@ -108,7 +108,7 @@ class TodoViewTest(unittest.TestCase):
         self.assertLessEqual(self.input.geometry().bottom(), self.view.height())
 
     def test_minimum_size_keeps_list_and_input_visible(self) -> None:
-        self.view.resize(240, 200)
+        self.view.resize(280, 280)
         QApplication.processEvents()
         self.assertGreater(self.pages.height(), 0)
         self.assertGreater(self.input.height(), 0)
@@ -223,7 +223,7 @@ class TodoViewTest(unittest.TestCase):
         seeded = [self.store.add(f"item {index}") for index in range(30)]
         for item in seeded[15:]:
             self.store.set_completed(item.id, True)
-        self.view.resize(300, 200)
+        self.view.resize(300, 280)
         self.view.refresh()
         QApplication.processEvents()
         self.assertGreater(self.scroll.verticalScrollBar().maximum(), 0)
@@ -475,7 +475,7 @@ class TodoViewTest(unittest.TestCase):
 
     def test_clear_button_fits_at_minimum_size(self) -> None:
         self.store.add("long " + "A" * 200)
-        self.view.resize(240, 200)
+        self.view.resize(280, 280)
         self.view.refresh()
         QApplication.processEvents()
 

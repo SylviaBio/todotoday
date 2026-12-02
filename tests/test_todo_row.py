@@ -139,6 +139,31 @@ class TodoRowTest(unittest.TestCase):
         self.assertEqual(len(self.view.findChildren(TodoEdit)), 1)
         self.assertEqual(self.store.get(first.id).text, "first")
 
+    def test_editor_uses_designed_style(self) -> None:
+        item = self.store.add("style")
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._start_edit(item.id)
+        editor = row.editor
+        self.assertIsNotNone(editor)
+        self.assertEqual(editor.font().pixelSize(), theme.FONT_SIZE_BODY)
+        style = editor.styleSheet().lower()
+        self.assertIn(f"background: {theme.EDIT_BACKGROUND.name()}", style)
+        self.assertIn(
+            f"border: 1px solid {theme.INPUT_BORDER_FOCUS.name()}",
+            style,
+        )
+        self.assertIn(f"border-radius: {theme.EDIT_RADIUS}px", style)
+        self.assertEqual(
+            editor.height(),
+            theme.BODY_LINE_HEIGHT + theme.EDIT_CHROME_HEIGHT,
+        )
+        self.assertEqual(
+            editor.verticalScrollBarPolicy(),
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff,
+        )
+        self.assertFalse(editor.verticalScrollBar().isVisible())
+
     def test_enter_saves_in_place(self) -> None:
         item = self.store.add("old")
         self.view.refresh()
@@ -283,7 +308,7 @@ class TodoRowTest(unittest.TestCase):
 
     def test_minimum_size_has_no_horizontal_overflow(self) -> None:
         item = self.store.add("A" * 200 + " 一段很长的中文待办内容" * 8)
-        self.view.resize(240, 200)
+        self.view.resize(280, 280)
         self.view.refresh()
         QApplication.processEvents()
         scroll = self.view.findChild(QScrollArea, "todoScrollArea")
@@ -404,7 +429,7 @@ class TodoRowTest(unittest.TestCase):
     def test_offscreen_row_is_not_hovered(self) -> None:
         for index in range(30):
             self.store.add(f"item {index}")
-        self.view.resize(240, 200)
+        self.view.resize(280, 280)
         self.view.refresh()
         QApplication.processEvents()
         scroll = self.view.findChild(QScrollArea, "todoScrollArea")

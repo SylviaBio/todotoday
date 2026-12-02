@@ -25,15 +25,15 @@ from todotoday.ui import theme
 from todotoday.ui.multiline_edit import AutoGrowingTextEdit
 from todotoday.ui.wrapping_label import WrappingLabel
 
-_EDIT_STYLE = """
-QPlainTextEdit#todoEdit {
-    background: #FFFDF5;
-    border: 1px solid #C9B88E;
-    border-radius: 4px;
-    padding: 4px 6px;
-    color: #3A3225;
-    selection-background-color: #D8C8A5;
-}
+_EDIT_STYLE = f"""
+QPlainTextEdit#todoEdit {{
+    background: {theme.EDIT_BACKGROUND.name()};
+    border: 1px solid {theme.INPUT_BORDER_FOCUS.name()};
+    border-radius: {theme.EDIT_RADIUS}px;
+    padding: {theme.EDIT_PADDING_VERTICAL}px {theme.EDIT_PADDING_HORIZONTAL}px;
+    color: {theme.TEXT_PRIMARY.name()};
+    selection-background-color: {theme.SELECTION_BACKGROUND.name()};
+}}
 """
 
 
@@ -182,11 +182,17 @@ class TodoEdit(AutoGrowingTextEdit):
     saveRequested = Signal()
     cancelRequested = Signal()
     MAX_VISIBLE_LINES = None
+    LINE_HEIGHT = theme.BODY_LINE_HEIGHT
+    HEIGHT_EXTRA = theme.EDIT_CHROME_HEIGHT
 
     def __init__(self, text: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("todoEdit")
+        self.setFont(theme.font_for(theme.FONT_SIZE_BODY))
         self.setStyleSheet(_EDIT_STYLE)
+        self.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
         self._finished = False
         self.setText(text)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
