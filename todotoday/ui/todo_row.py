@@ -3,16 +3,38 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QCursor, QColor, QPainter, QPainterPath, QPen
+from PySide6.QtGui import (
+    QCursor,
+    QColor,
+    QFocusEvent,
+    QKeyEvent,
+    QPainter,
+    QPainterPath,
+    QPen,
+)
 from PySide6.QtWidgets import (
     QAbstractButton,
+    QFrame,
     QHBoxLayout,
     QSizePolicy,
+    QStackedWidget,
     QWidget,
 )
 
 from todotoday.data import TodoItem
+from todotoday.ui.multiline_edit import AutoGrowingTextEdit
 from todotoday.ui.wrapping_label import WrappingLabel
+
+_EDIT_STYLE = """
+QPlainTextEdit#todoEdit {
+    background: #FFFDF5;
+    border: 1px solid #C9B88E;
+    border-radius: 4px;
+    padding: 4px 6px;
+    color: #3A3225;
+    selection-background-color: #D8C8A5;
+}
+"""
 
 
 class CompletionCircle(QAbstractButton):
@@ -111,17 +133,73 @@ class DeleteButton(QAbstractButton):
         painter.drawLine(15, 7, 7, 15)
 
 
+class TodoEdit(AutoGrowingTextEdit):
+    """行内编辑：Enter 保存，Cmd/Ctrl+Enter 换行，Esc 取消。"""
+
+    saveRequested = Signal()
+    cancelRequested = Signal()
+    MAX_VISIBLE_LINES = None
+
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("todoEdit")
+        self.setStyleSheet(_EDIT_STYLE)
+        self._finished = False
+        self.setText(text)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    def mark_finished(self) -> None:
+        self._finished = True
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                self.insertPlainText("\n")
+                self._apply_height()
+            else:
+                self._emit_save()
+            event.accept()
+            return
+
+        if event.key() == Qt.Key.Key_Escape:
+            self._emit_cancel()
+            event.accept()
+            return
+
+        super().keyPressEvent(event)
+
+    def focusOutEvent(self, event: QFocusEvent) -> None:
+        super().focusOutEvent(event)
+        self._emit_save()
+
+    def _emit_save(self) -> None:
+        if self._finished:
+            return
+        self._finished = True
+        self.saveRequested.emit()
+
+    def _emit_cancel(self) -> None:
+        if self._finished:
+            return
+        self._finished = True
+        self.cancelRequested.emit()
+
+
 class TodoRow(QWidget):
-    """一行待办：完成圆圈 + 换行文本 + 行尾删除按钮。"""
+    """一行待办：完成圆圈 + 换行文本/编辑框 + 行尾删除按钮。"""
 
     toggle_requested = Signal(str)
     delete_requested = Signal(str)
-
-    RIGHT_SLOT_WIDTH = 22
+    edit_requested = Signal(str)
+    edit_saved = Signal(str, str)
+    edit_cancelled = Signal(str)
+    height_changed = Signal()
 
     def __init__(self, item: TodoItem, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._item = item
+        self._editing = False
+        self._editor: TodoEdit | None = None
         self.setObjectName("todoRow")
         self.setSizePolicy(
             QSizePolicy.Policy.Expanding,
@@ -136,6 +214,14 @@ class TodoRow(QWidget):
         self._label.setObjectName("todoText")
         self._label.set_completed(item.completed)
 
+        self._text_stack = QStackedWidget(self)
+        self._text_stack.setObjectName("todoTextStack")
+        self._text_stack.setFrameShape(QFrame.Shape.NoFrame)
+        self._text_stack.setStyleSheet(
+            "QStackedWidget { background: transparent; border: none; }"
+        )
+        self._text_stack.addWidget(self._label)
+
         self._delete_button = DeleteButton(self)
         self.setMouseTracking(True)
 
@@ -145,7 +231,7 @@ class TodoRow(QWidget):
         self._layout.addWidget(
             self._circle, 0, Qt.AlignmentFlag.AlignTop
         )
-        self._layout.addWidget(self._label, 1)
+        self._layout.addWidget(self._text_stack, 1)
         self._layout.addWidget(
             self._delete_button, 0, Qt.AlignmentFlag.AlignTop
         )
@@ -155,6 +241,9 @@ class TodoRow(QWidget):
         )
         self._delete_button.clicked.connect(
             lambda: self.delete_requested.emit(self._item.id)
+        )
+        self._label.clicked.connect(
+            lambda: self.edit_requested.emit(self._item.id)
         )
 
     @property
@@ -172,6 +261,83 @@ class TodoRow(QWidget):
     @property
     def delete_button(self) -> DeleteButton:
         return self._delete_button
+
+    @property
+    def editor(self) -> TodoEdit | None:
+        return self._editor
+
+    def is_editing(self) -> bool:
+        return self._editing
+
+    def editor_text(self) -> str:
+        return self._editor.text() if self._editor is not None else ""
+
+    def begin_edit(self) -> None:
+        if self._editing:
+            return
+        self._editing = True
+        self._editor = TodoEdit(self._item.text, self._text_stack)
+        self._text_stack.addWidget(self._editor)
+        self._text_stack.setCurrentWidget(self._editor)
+        self._editor.saveRequested.connect(self._on_editor_save)
+        self._editor.cancelRequested.connect(self._on_editor_cancel)
+        self._editor.heightChanged.connect(self._on_editor_height)
+        self._layout.activate()
+        self.updateGeometry()
+        self._sync_edit_height()
+        self.height_changed.emit()
+        self._editor.setFocus()
+
+    def finish_edit(self) -> None:
+        if not self._editing:
+            return
+        self._editing = False
+        editor = self._editor
+        self._editor = None
+        if editor is not None:
+            editor.mark_finished()
+            self._text_stack.removeWidget(editor)
+            editor.deleteLater()
+        self._text_stack.setCurrentWidget(self._label)
+        self.setMinimumHeight(0)
+        self._layout.activate()
+        self.updateGeometry()
+        self.height_changed.emit()
+
+    def set_item(self, item: TodoItem) -> None:
+        self._item = item
+        self._label.setText(item.text)
+        self._label.set_completed(item.completed)
+        self._circle.set_completed(item.completed)
+        self._text_stack.updateGeometry()
+        self.updateGeometry()
+        self._layout.activate()
+        self.height_changed.emit()
+
+    def _on_editor_save(self) -> None:
+        if self._editor is not None:
+            self.edit_saved.emit(self._item.id, self._editor.text())
+
+    def _on_editor_cancel(self) -> None:
+        self.edit_cancelled.emit(self._item.id)
+
+    def _on_editor_height(self) -> None:
+        self._text_stack.updateGeometry()
+        self.updateGeometry()
+        self._layout.activate()
+        self._sync_edit_height()
+        self.height_changed.emit()
+
+    def _sync_edit_height(self) -> None:
+        if not self._editing:
+            return
+        target = self.heightForWidth(max(1, self.width()))
+        if self.minimumHeight() != target:
+            self.setMinimumHeight(target)
+
+    def resizeEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        super().resizeEvent(event)
+        self._sync_edit_height()
 
     def set_delete_hovered(self, hovered: bool) -> None:
         self._delete_button.set_hovered(hovered)
@@ -198,7 +364,14 @@ class TodoRow(QWidget):
             - self._delete_button.width()
             - 2 * self._layout.spacing()
         )
-        text_height = self._label.heightForWidth(max(1, text_width))
+        if (
+            self._editing
+            and self._editor is not None
+            and self._editor.height() > 0
+        ):
+            text_height = self._editor.height()
+        else:
+            text_height = self._label.heightForWidth(max(1, text_width))
         return (
             max(
                 text_height,
@@ -217,7 +390,11 @@ class TodoRow(QWidget):
         return QSize(
             0,
             max(
-                self._label.minimumSizeHint().height(),
+                (
+                    self._editor.minimumSizeHint().height()
+                    if self._editing and self._editor is not None
+                    else self._label.minimumSizeHint().height()
+                ),
                 self._circle.height(),
                 self._delete_button.height(),
             )

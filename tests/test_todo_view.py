@@ -297,14 +297,16 @@ class TodoViewTest(unittest.TestCase):
             lambda current: current.findChild(EmptyStateWidget),
         )
 
-    def test_row_press_moves_window(self) -> None:
+    def test_blank_list_area_press_moves_window(self) -> None:
         store = TodoStore(Path(self._tmp.name) / "drag-row.json")
         store.add("draggable row")
         view = TodoView(store)
         view.resize(320, 420)
         self._drag_view(
             view,
-            lambda current: current.findChild(TodoRow).findChild(WrappingLabel),
+            lambda current: current.findChild(
+                QScrollArea, "todoScrollArea"
+            ).viewport(),
         )
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QEvent, QPointF, QSize
+from PySide6.QtCore import QEvent, QPointF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -24,10 +24,13 @@ class WrappingLabel(QWidget):
     QTextOption.WrapAtWordBoundaryOrAnywhere 可以保证内容不会横向溢出。
     """
 
+    clicked = Signal()
+
     def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._text = _normalize_newlines(text)
         self._completed = False
+        self._pressed = False
         policy = QSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Minimum,
@@ -90,6 +93,23 @@ class WrappingLabel(QWidget):
         else:
             painter.setPen(self.palette().color(QPalette.ColorRole.WindowText))
         layout.draw(painter, QPointF(margins.left(), margins.top()))
+
+    def mousePressEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._pressed = True
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        if event.button() == Qt.MouseButton.LeftButton:
+            was_pressed = self._pressed
+            self._pressed = False
+            if was_pressed and self.rect().contains(event.position().toPoint()):
+                event.accept()
+                self.clicked.emit()
+                return
+        super().mouseReleaseEvent(event)
 
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.Type.FontChange:
