@@ -147,14 +147,16 @@ class TodoView(QWidget):
     def _sync_delete_hover(self) -> None:
         """按全局鼠标位置只点亮当前行，保证删除键不会残留或多个共存。"""
         hovered = None
-        if self.isVisible():
+        if self.isVisible() and self._pages.currentWidget() is self._scroll_area:
+            viewport = self._scroll_area.viewport()
             cursor = QCursor.pos()
-            for row in self._rows_by_id.values():
-                if row.isVisible() and row.rect().contains(
-                    row.mapFromGlobal(cursor)
-                ):
-                    hovered = row
-                    break
+            if viewport.rect().contains(viewport.mapFromGlobal(cursor)):
+                for row in self._rows_by_id.values():
+                    if row.isVisible() and row.rect().contains(
+                        row.mapFromGlobal(cursor)
+                    ):
+                        hovered = row
+                        break
         for row in self._rows_by_id.values():
             row.set_delete_hovered(row is hovered)
 

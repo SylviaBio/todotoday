@@ -359,6 +359,34 @@ class TodoRowTest(unittest.TestCase):
         QTest.qWait(10)
         self.assertEqual(self.store.items(), [])
 
+    def test_offscreen_row_is_not_hovered(self) -> None:
+        for index in range(30):
+            self.store.add(f"item {index}")
+        self.view.resize(240, 200)
+        self.view.refresh()
+        QApplication.processEvents()
+        scroll = self.view.findChild(QScrollArea, "todoScrollArea")
+        scroll.verticalScrollBar().setValue(0)
+        QApplication.processEvents()
+
+        rows = self.view.findChildren(TodoRow)
+        offscreen_row = rows[-1]
+        cursor_pos = offscreen_row.mapToGlobal(offscreen_row.rect().center())
+        viewport = scroll.viewport()
+        self.assertFalse(
+            viewport.rect().contains(viewport.mapFromGlobal(cursor_pos))
+        )
+
+        saved_cursor = QCursor.pos()
+        try:
+            QCursor.setPos(cursor_pos)
+            self.view._sync_delete_hover()
+            self.assertFalse(
+                any(row.delete_button.is_hovered() for row in rows)
+            )
+        finally:
+            QCursor.setPos(saved_cursor)
+
 
 if __name__ == "__main__":
     unittest.main()
