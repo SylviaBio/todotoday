@@ -1,0 +1,128 @@
+"""M6 视觉主题：集中维护颜色、字体、尺寸和间距常量。"""
+
+from __future__ import annotations
+
+from PySide6.QtGui import QColor, QFont
+
+# ---- 字体 ---------------------------------------------------------
+
+FONT_FAMILIES = ("PingFang SC", "Microsoft YaHei UI", "sans-serif")
+
+FONT_SIZE_BODY = 17
+FONT_SIZE_DATE = 15
+FONT_SIZE_INPUT = 15
+FONT_SIZE_NOTICE = 15
+FONT_SIZE_TOOLTIP = 13
+
+FONT_WEIGHT_REGULAR = QFont.Weight.Normal
+FONT_WEIGHT_MEDIUM = QFont.Weight.Medium
+
+BODY_LINE_HEIGHT = 24
+
+
+def font_for(
+    pixel_size: int,
+    weight: QFont.Weight = QFont.Weight.Normal,
+) -> QFont:
+    """按统一字体族和字重构造字体。"""
+    font = QFont()
+    font.setFamilies(list(FONT_FAMILIES))
+    font.setPixelSize(pixel_size)
+    font.setWeight(weight)
+    return font
+
+
+# ---- 颜色 ---------------------------------------------------------
+
+WINDOW_GRADIENT_TOP = QColor("#BEC3F2")
+WINDOW_GRADIENT_TOP_FIXED = QColor("#D8D9F5")
+WINDOW_GRADIENT_MIDDLE = QColor("#F3F0EC")
+WINDOW_GRADIENT_BOTTOM = QColor("#FAF7F0")
+WINDOW_BORDER = QColor("#E2E0EC")
+
+TEXT_PRIMARY = QColor("#26283F")
+TEXT_COMPLETED = QColor("#A5A5B8")
+TEXT_DATE = QColor("#44476F")
+TEXT_PLACEHOLDER = QColor("#6B6C86")
+TEXT_WHITE = QColor("#FFFFFF")
+
+ACCENT_DARK = QColor("#2B2D4A")
+ICON_MUTED = QColor("#8588B4")
+ICON_TRASH = QColor("#5A5C85")
+ICON_DISABLED = QColor("#A5A5B8")
+
+INPUT_BACKGROUND = QColor("#FCFBF8")
+INPUT_BORDER = QColor("#DFDFF0")
+INPUT_BORDER_FOCUS = QColor("#8588B4")
+SELECTION_BACKGROUND = QColor("#E3E5F8")
+EDIT_BACKGROUND = QColor("#FFFFFF")
+
+DELETE_HOVER_BACKGROUND = QColor("#ECEBF7")
+NOTICE_UNDO_TEXT = QColor("#BEC3F2")
+EMPTY_LINE = QColor(133, 136, 180, 46)
+SCROLLBAR_HANDLE = QColor(133, 136, 180, 71)
+SCROLLBAR_HANDLE_HOVER = QColor(133, 136, 180, 122)
+
+
+# ---- 外壳与布局 ---------------------------------------------------
+
+WINDOW_RADIUS = 28
+WINDOW_BORDER_WIDTH = 1
+WINDOW_GRADIENT_TOP_HEIGHT = 120.0
+WINDOW_GRADIENT_TOP_MAX = 0.59
+WINDOW_GRADIENT_MIDDLE_STOP = 0.60
+TODO_VIEW_MARGINS = (11, 11, 11, 9)
+
+HEADER_HEIGHT = 26
+HEADER_LIST_GAP = 16
+LIST_INPUT_GAP = 14
+
+
+# ---- 任务行与空状态 -----------------------------------------------
+
+ROW_VERTICAL_PADDING = 9
+CIRCLE_SIZE = 22
+CIRCLE_BORDER_WIDTH = 1.5
+CIRCLE_TEXT_GAP = 12
+CIRCLE_TOP_OFFSET = 1
+TEXT_DELETE_GAP = 8
+DELETE_SIZE = 24
+DELETE_ICON_SIZE = 18
+
+EMPTY_LINE_SPACING = 42
+EMPTY_LINE_TOP_MARGIN = 18
+
+
+# ---- 滚动条、输入与编辑 -------------------------------------------
+
+SCROLLBAR_WIDTH = 5
+SCROLLBAR_RADIUS = 2
+
+INPUT_RADIUS = 12
+INPUT_PADDING_VERTICAL = 12
+INPUT_PADDING_HORIZONTAL = 14
+INPUT_LINE_HEIGHT = 24
+INPUT_CHROME_HEIGHT = 26
+
+EDIT_RADIUS = 8
+EDIT_PADDING_VERTICAL = 4
+EDIT_PADDING_HORIZONTAL = 6
+
+
+# ---- 顶部、悬停提示与清空提示 -------------------------------------
+
+CLEAR_BUTTON_SIZE = 26
+CLEAR_BUTTON_RADIUS = 6
+TRASH_ICON_SIZE = 20
+
+TOOLTIP_DELAY_MS = 400
+TOOLTIP_OFFSET = 6
+TOOLTIP_RADIUS = 8
+TOOLTIP_PADDING_VERTICAL = 6
+TOOLTIP_PADDING_HORIZONTAL = 10
+
+NOTICE_GAP = 14
+NOTICE_RADIUS = 12
+NOTICE_PADDING_VERTICAL = 10
+NOTICE_PADDING_HORIZONTAL = 14
+NOTICE_LIFETIME_MS = 5000
