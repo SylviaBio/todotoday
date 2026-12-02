@@ -6,12 +6,13 @@ from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, QPoint, Qt
 from PySide6.QtGui import QCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QScrollArea, QStackedWidget
 
 from todotoday.data import TodoStore
+from todotoday.ui import theme
 from todotoday.ui.todo_row import TodoEdit, TodoRow
 from todotoday.ui.todo_view import TodoView
 
@@ -70,6 +71,47 @@ class TodoRowTest(unittest.TestCase):
         self.assertFalse(row.circle.is_completed())
         self.assertFalse(row.label.is_completed())
         self.assertFalse(row.label._display_font().strikeOut())
+
+    def test_row_uses_designed_metrics_and_zero_gap(self) -> None:
+        first = self.store.add("first")
+        second = self.store.add("second")
+        self.view.refresh()
+        QApplication.processEvents()
+        first_row = self._row_for(first.id)
+        second_row = self._row_for(second.id)
+
+        self.assertEqual(first_row.circle.width(), theme.CIRCLE_SIZE)
+        self.assertEqual(
+            first_row.delete_button.width(),
+            theme.DELETE_SIZE,
+        )
+        self.assertEqual(
+            first_row.label.font().pixelSize(),
+            theme.FONT_SIZE_BODY,
+        )
+        self.assertAlmostEqual(first_row.height(), 42, delta=1)
+        self.assertEqual(
+            second_row.geometry().top() - first_row.geometry().top(),
+            first_row.height(),
+        )
+
+        circle_pos = first_row.circle.mapTo(first_row, QPoint(0, 0))
+        label_pos = first_row.label.mapTo(first_row, QPoint(0, 0))
+        delete_pos = first_row.delete_button.mapTo(
+            first_row, QPoint(0, 0)
+        )
+        self.assertEqual(
+            label_pos.x() - circle_pos.x(),
+            theme.CIRCLE_SIZE + theme.CIRCLE_TEXT_GAP,
+        )
+        self.assertEqual(
+            delete_pos.x() - (label_pos.x() + first_row.label.width()),
+            theme.TEXT_DELETE_GAP,
+        )
+        self.assertEqual(
+            circle_pos.y(),
+            label_pos.y() + theme.CIRCLE_TOP_OFFSET,
+        )
 
     def _start_edit(self, item_id: str) -> TodoRow:
         row = self._row_for(item_id)

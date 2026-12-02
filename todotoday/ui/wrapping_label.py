@@ -6,15 +6,15 @@ import math
 
 from PySide6.QtCore import QEvent, QPointF, QSize, Qt, Signal
 from PySide6.QtGui import (
-    QColor,
     QFont,
     QFontMetrics,
     QPainter,
-    QPalette,
     QTextLayout,
     QTextOption,
 )
 from PySide6.QtWidgets import QSizePolicy, QWidget
+
+from todotoday.ui import theme
 
 
 class WrappingLabel(QWidget):
@@ -88,10 +88,9 @@ class WrappingLabel(QWidget):
         available = max(1, self.width() - margins.left() - margins.right())
         layout = self._build_layout(available)
         painter = QPainter(self)
-        if self._completed:
-            painter.setPen(QColor(100, 90, 70, 130))
-        else:
-            painter.setPen(self.palette().color(QPalette.ColorRole.WindowText))
+        painter.setPen(
+            theme.TEXT_COMPLETED if self._completed else theme.TEXT_PRIMARY
+        )
         layout.draw(painter, QPointF(margins.left(), margins.top()))
 
     def mousePressEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件

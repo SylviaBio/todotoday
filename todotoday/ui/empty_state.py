@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QSize
-from PySide6.QtGui import QColor, QMouseEvent, QPaintEvent, QPainter, QPen
+from PySide6.QtGui import QMouseEvent, QPaintEvent, QPainter, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
+
+from todotoday.ui import theme
 
 
 class EmptyStateWidget(QWidget):
     """自绘占位横线；随控件高度铺满，不创建大量子控件。"""
 
-    LINE_SPACING = 38
-    VERTICAL_MARGIN = 18
-    HORIZONTAL_MARGIN = 4
-    LINE_COLOR = QColor(0, 0, 0, 28)
+    LINE_SPACING = theme.EMPTY_LINE_SPACING
+    VERTICAL_MARGIN = theme.EMPTY_LINE_TOP_MARGIN
+    HORIZONTAL_MARGIN = 0
+    LINE_COLOR = theme.EMPTY_LINE
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
