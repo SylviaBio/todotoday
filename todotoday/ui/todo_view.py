@@ -17,6 +17,7 @@ from todotoday.data import TodoStore
 from todotoday.ui.empty_state import EmptyStateWidget
 from todotoday.ui.multiline_edit import AutoGrowingTextEdit
 from todotoday.ui.todo_row import TodoRow
+from todotoday.ui.undo_history import UndoHistory
 
 _INPUT_STYLE = """
 QPlainTextEdit {
@@ -71,6 +72,7 @@ class TodoView(QWidget):
     def __init__(self, store: TodoStore, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._store = store
+        self._history = UndoHistory()
         self._rows_by_id: dict[str, TodoRow] = {}
         self._new_item_id: str | None = None
         self._editing_item_id: str | None = None
@@ -165,6 +167,10 @@ class TodoView(QWidget):
         return self._store
 
     @property
+    def history(self) -> UndoHistory:
+        return self._history
+
+    @property
     def input(self) -> TodoInput:
         return self._input
 
@@ -198,12 +204,22 @@ class TodoView(QWidget):
 
     def _toggle_item(self, item_id: str) -> None:
         self._commit_active_edit()
-        self._store.toggle_completed(item_id)
+        before = self._store.snapshot()
+        try:
+            self._store.toggle_completed(item_id)
+        except (KeyError, OSError, ValueError):
+            return
+        self._history.record(before)
         self.refresh()
 
     def _delete_item(self, item_id: str) -> None:
         self._commit_active_edit()
-        self._store.delete(item_id)
+        before = self._store.snapshot()
+        try:
+            self._store.delete(item_id)
+        except (KeyError, OSError, ValueError):
+            return
+        self._history.record(before)
         self.refresh()
 
     def _begin_edit(self, item_id: str) -> None:
@@ -230,12 +246,14 @@ class TodoView(QWidget):
 
         current = row.item
         if normalized != current.text:
+            before = self._store.snapshot()
             try:
                 updated = self._store.update_text(item_id, normalized)
             except (ValueError, OSError):
                 row.finish_edit()
                 self._editing_item_id = None
                 return
+            self._history.record(before)
         else:
             updated = current
 
@@ -269,15 +287,45 @@ class TodoView(QWidget):
         if not text.strip():
             self._input.clear()
             return
+        before = self._store.snapshot()
         try:
             item = self._store.add(text)
         except (ValueError, OSError):
             return
+        self._history.record(before)
         self._input.clear()
         self._new_item_id = item.id
         self.refresh()
         self._input.setFocus()
         QTimer.singleShot(0, self._scroll_to_new_item)
+
+    def undo(self) -> bool:
+        """撤销最近一次列表改动；没有历史时不写盘。"""
+        self._commit_active_edit()
+        try:
+            changed = self._history.undo(
+                self._store.snapshot(),
+                self._store.restore,
+            )
+        except (ValueError, OSError):
+            return False
+        if changed:
+            self.refresh()
+        return changed
+
+    def redo(self) -> bool:
+        """重做最近一次被撤销的列表改动；没有历史时不写盘。"""
+        self._commit_active_edit()
+        try:
+            changed = self._history.redo(
+                self._store.snapshot(),
+                self._store.restore,
+            )
+        except (ValueError, OSError):
+            return False
+        if changed:
+            self.refresh()
+        return changed
 
     def _scroll_to_new_item(self) -> None:
         if self._new_item_id is None:

@@ -2,6 +2,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -70,6 +71,16 @@ class TodoViewTest(unittest.TestCase):
         self.input.setText(text)
         QTest.keyClick(self.input, Qt.Key.Key_Return)
         QTest.qWait(20)
+
+    def _start_edit(self, item_id: str) -> TodoRow:
+        row = self._row_for(item_id)
+        self.assertIsNotNone(row)
+        QTest.mouseClick(row.label, Qt.MouseButton.LeftButton)
+        QTest.qWait(15)
+        row = self._row_for(item_id)
+        self.assertIsNotNone(row)
+        self.assertTrue(row.is_editing())
+        return row
 
     def _row_for(self, item_id: str) -> TodoRow | None:
         for row in self.view.findChildren(TodoRow):
@@ -143,6 +154,7 @@ class TodoViewTest(unittest.TestCase):
                 self._add(text)
         self.assertEqual(self.store.items(), [])
         self.assertIs(self.pages.currentWidget(), self.empty)
+        self.assertFalse(self.view.history.can_undo)
 
     def test_input_escape_clears_text_and_releases_focus(self) -> None:
         self.input.setFocus()
@@ -243,6 +255,143 @@ class TodoViewTest(unittest.TestCase):
         QApplication.processEvents()
         self.assertIs(self.pages.currentWidget(), self.empty)
         self.assertIsNone(self._row_for(item.id))
+
+    # ---- 撤销与重做 -----------------------------------------------
+
+    def test_undo_redo_add_restores_item_and_persists(self) -> None:
+        self._add("one")
+        original = self.store.items()[0]
+        self.assertTrue(self.view.history.can_undo)
+
+        self.assertTrue(self.view.undo())
+        self.assertEqual(self.store.items(), [])
+        self.assertEqual(TodoStore(self.path).items(), [])
+        self.assertIs(self.pages.currentWidget(), self.empty)
+        self.assertFalse(self.view.history.can_undo)
+        self.assertTrue(self.view.history.can_redo)
+
+        self.assertTrue(self.view.redo())
+        restored = self.store.items()[0]
+        self.assertEqual(restored, original)
+        self.assertEqual(TodoStore(self.path).items()[0], original)
+        self.assertIs(self.pages.currentWidget(), self.scroll)
+
+    def test_undo_redo_edit_persists(self) -> None:
+        item = self.store.add("old")
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._start_edit(item.id)
+        row.editor.setText("new")
+        QTest.keyClick(row.editor, Qt.Key.Key_Return)
+        QTest.qWait(20)
+        self.assertEqual(self.store.get(item.id).text, "new")
+
+        self.assertTrue(self.view.undo())
+        self.assertEqual(self.store.get(item.id).text, "old")
+        self.assertEqual(TodoStore(self.path).get(item.id).text, "old")
+        self.assertTrue(self.view.history.can_redo)
+
+        self.assertTrue(self.view.redo())
+        self.assertEqual(self.store.get(item.id).text, "new")
+        self.assertEqual(TodoStore(self.path).get(item.id).text, "new")
+
+    def test_unchanged_edit_does_not_create_history(self) -> None:
+        item = self.store.add("same")
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._start_edit(item.id)
+        QTest.keyClick(row.editor, Qt.Key.Key_Return)
+        QTest.qWait(20)
+
+        self.assertFalse(self.view.history.can_undo)
+        self.assertFalse(self.view.undo())
+        self.assertEqual(self.store.get(item.id).text, "same")
+
+    def test_undo_redo_toggle_restores_order_and_persists(self) -> None:
+        first = self.store.add("first")
+        second = self.store.add("second")
+        self.view.refresh()
+        QApplication.processEvents()
+        QTest.mouseClick(self._row_for(first.id).circle, Qt.MouseButton.LeftButton)
+        QTest.qWait(20)
+        self.assertTrue(self.store.get(first.id).completed)
+        self.assertEqual(
+            [item.id for item in self.store.items()],
+            [second.id, first.id],
+        )
+
+        self.assertTrue(self.view.undo())
+        self.assertFalse(self.store.get(first.id).completed)
+        self.assertEqual(
+            [item.id for item in self.store.items()],
+            [first.id, second.id],
+        )
+        self.assertFalse(TodoStore(self.path).get(first.id).completed)
+
+        self.assertTrue(self.view.redo())
+        self.assertTrue(self.store.get(first.id).completed)
+        self.assertTrue(TodoStore(self.path).get(first.id).completed)
+
+    def test_undo_redo_delete_restores_item_and_persists(self) -> None:
+        item = self.store.add("delete")
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._row_for(item.id)
+        row.set_delete_hovered(True)
+        QTest.mouseClick(row.delete_button, Qt.MouseButton.LeftButton)
+        QTest.qWait(20)
+        self.assertEqual(self.store.items(), [])
+        self.assertIs(self.pages.currentWidget(), self.empty)
+
+        self.assertTrue(self.view.undo())
+        restored = self.store.items()[0]
+        self.assertEqual(restored, item)
+        self.assertEqual(TodoStore(self.path).items()[0], item)
+        self.assertIs(self.pages.currentWidget(), self.scroll)
+
+        self.assertTrue(self.view.redo())
+        self.assertEqual(self.store.items(), [])
+        self.assertEqual(TodoStore(self.path).items(), [])
+
+    def test_new_change_clears_redo(self) -> None:
+        self._add("one")
+        self._add("two")
+        self.assertTrue(self.view.undo())
+        self.assertEqual([item.text for item in self.store.items()], ["one"])
+        self.assertTrue(self.view.history.can_redo)
+
+        self._add("three")
+
+        self.assertFalse(self.view.history.can_redo)
+        self.assertFalse(self.view.redo())
+        self.assertEqual(
+            [item.text for item in self.store.items()],
+            ["one", "three"],
+        )
+
+    def test_empty_history_does_not_write(self) -> None:
+        with mock.patch.object(
+            self.store, "restore", wraps=self.store.restore
+        ) as restore:
+            self.assertFalse(self.view.undo())
+            self.assertFalse(self.view.redo())
+            restore.assert_not_called()
+        self.assertFalse(self.path.exists())
+
+    def test_failed_restore_keeps_history_for_retry(self) -> None:
+        self._add("one")
+        item = self.store.items()[0]
+        with mock.patch.object(
+            self.store,
+            "restore",
+            side_effect=OSError("disk full"),
+        ):
+            self.assertFalse(self.view.undo())
+        self.assertEqual(self.store.items(), [item])
+        self.assertTrue(self.view.history.can_undo)
+
+        self.assertTrue(self.view.undo())
+        self.assertEqual(self.store.items(), [])
 
     # ---- 拖动事件冒泡 ---------------------------------------------
 
