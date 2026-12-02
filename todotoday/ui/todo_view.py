@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QCursor,
     QFocusEvent,
@@ -22,6 +22,7 @@ from todotoday.data import TodoStore
 from todotoday.ui import theme
 from todotoday.ui.empty_state import EmptyStateWidget
 from todotoday.ui.multiline_edit import AutoGrowingTextEdit
+from todotoday.ui.overlays import HoverTip
 from todotoday.ui.todo_row import TodoRow
 from todotoday.ui.top_bar import ClearButton, TopBar
 from todotoday.ui.undo_history import UndoHistory
@@ -178,7 +179,16 @@ class TodoView(QWidget):
 
         self._top_bar = TopBar(parent=self)
         self._clear_button = self._top_bar.clear_button
+        self._clear_button.clicked.connect(self._hide_clear_tip)
         self._clear_button.clicked.connect(self.clear_all)
+
+        self._clear_tip = HoverTip(self)
+        self._clear_tip_timer = QTimer(self)
+        self._clear_tip_timer.setSingleShot(True)
+        self._clear_tip_timer.setInterval(theme.TOOLTIP_DELAY_MS)
+        self._clear_tip_timer.timeout.connect(self._show_clear_tip)
+        self._clear_button.hover_entered.connect(self._schedule_clear_tip)
+        self._clear_button.hover_left.connect(self._hide_clear_tip)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(*theme.TODO_VIEW_MARGINS)
@@ -198,9 +208,19 @@ class TodoView(QWidget):
 
     def hideEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
         self._hover_timer.stop()
+        self._hide_clear_tip()
         for row in self._rows_by_id.values():
             row.set_delete_hovered(False)
         super().hideEvent(event)
+
+    def resizeEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        super().resizeEvent(event)
+        layout = self.layout()
+        if layout is not None:
+            layout.activate()
+        if getattr(self, "_clear_tip", None) is not None:
+            if self._clear_tip.isVisible():
+                self._position_clear_tip()
 
     def eventFilter(self, watched, event) -> bool:  # noqa: ANN001 - Qt 事件
         if (
@@ -247,6 +267,10 @@ class TodoView(QWidget):
     def clear_button(self) -> ClearButton:
         return self._clear_button
 
+    @property
+    def clear_tooltip(self) -> HoverTip:
+        return self._clear_tip
+
     def refresh(self) -> None:
         """按 store.items() 重建行并切换空状态/列表页。"""
         self._editing_item_id = None
@@ -275,6 +299,7 @@ class TodoView(QWidget):
             self._scroll_area if items else self._empty_state
         )
         self._clear_button.setEnabled(bool(items))
+        self._hide_clear_tip()
 
     def _toggle_item(self, item_id: str) -> None:
         self._commit_active_edit()
@@ -338,6 +363,37 @@ class TodoView(QWidget):
         self._editing_item_id = None
         self._relayout_rows()
         self._scroll_area.ensureWidgetVisible(row)
+
+    def _schedule_clear_tip(self) -> None:
+        self._hide_clear_tip()
+        if self._clear_button.isEnabled() and self.isVisible():
+            self._clear_tip_timer.start()
+
+    def _show_clear_tip(self) -> None:
+        self._clear_tip_timer.stop()
+        if not self._clear_button.isEnabled() or not self.isVisible():
+            return
+        self._position_clear_tip()
+        self._clear_tip.show()
+        self._clear_tip.raise_()
+
+    def _position_clear_tip(self) -> None:
+        button = self._clear_button
+        bottom_right = button.mapTo(
+            self,
+            QPoint(button.width(), button.height()),
+        )
+        content_left = self._input.geometry().left()
+        content_right = self._input.geometry().right() + 1
+        x = bottom_right.x() - self._clear_tip.width()
+        x = max(content_left, min(x, content_right - self._clear_tip.width()))
+        y = bottom_right.y() + theme.TOOLTIP_OFFSET
+        y = min(y, self.height() - self._clear_tip.height())
+        self._clear_tip.move(x, y)
+
+    def _hide_clear_tip(self) -> None:
+        self._clear_tip_timer.stop()
+        self._clear_tip.hide()
 
     def _release_input_focus(self) -> None:
         if self._input.hasFocus():
