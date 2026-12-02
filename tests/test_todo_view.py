@@ -117,6 +117,25 @@ class TodoViewTest(unittest.TestCase):
         self.assertEqual(row.item.text, "buy milk")
         self.assertEqual(TodoStore(self.path).items()[0].text, "buy milk")
 
+    def test_multiline_submit_clears_and_resets_height(self) -> None:
+        one_line_height = self.input.height()
+        self.input.setText("first\nsecond\nthird")
+        QTest.qWait(20)
+        self.assertGreater(self.input.height(), one_line_height)
+
+        QTest.keyClick(self.input, Qt.Key.Key_Return)
+        QTest.qWait(20)
+        self.assertEqual(self.store.items()[0].text, "first\nsecond\nthird")
+        self.assertEqual(self.input.text(), "")
+        self.assertEqual(self.input.height(), one_line_height)
+
+        row = self.view.findChildren(TodoRow)[0]
+        label = row.findChild(WrappingLabel)
+        self.assertGreater(
+            label.heightForWidth(label.width()),
+            label.fontMetrics().height(),
+        )
+
     def test_blank_input_does_not_add(self) -> None:
         for text in ("", "   ", "\n\t"):
             with self.subTest(text=repr(text)):

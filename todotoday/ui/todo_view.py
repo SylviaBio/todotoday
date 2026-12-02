@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, Qt, QTimer
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtCore import QMimeData, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QFontMetrics,
+    QKeyEvent,
+    QResizeEvent,
+    QTextCursor,
+    QTextLayout,
+    QTextOption,
+)
 from PySide6.QtWidgets import (
     QFrame,
-    QLineEdit,
+    QPlainTextEdit,
     QScrollArea,
     QSizePolicy,
     QStackedWidget,
@@ -19,37 +26,148 @@ from todotoday.ui.empty_state import EmptyStateWidget
 from todotoday.ui.wrapping_label import WrappingLabel
 
 _INPUT_STYLE = """
-QLineEdit {
+QPlainTextEdit {
     background: #FFFDF5;
     border: 1px solid #D8C8A5;
     border-radius: 4px;
     padding: 4px 6px;
     color: #3A3225;
+    selection-background-color: #D8C8A5;
 }
-QLineEdit:focus {
+QPlainTextEdit:focus {
     border-color: #B59B63;
 }
 """
 
 
-class TodoInput(QLineEdit):
-    """单行输入框；Esc 清空并失焦，不交给全局快捷键。"""
+class TodoInput(QPlainTextEdit):
+    """1～4 行自动增高的输入框；Enter 提交，Cmd/Ctrl+Enter 换行。"""
+
+    returnPressed = Signal()
+
+    MAX_VISIBLE_LINES = 4
+    HEIGHT_EXTRA = 11  # 上下 padding/边框 + 1px 余量，避免单行也出现滚动条
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("todoInput")
         self.setPlaceholderText("添加待办，回车确认")
-        self.setClearButtonEnabled(False)
-        self.setFixedHeight(34)
+        self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+        self.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        self.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.document().setDocumentMargin(0)
         self.setStyleSheet(_INPUT_STYLE)
+        self.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Fixed,
+        )
+        self.setMinimumWidth(0)
+
+        self._height_pending = False
+        self._adjusting_height = False
+        self.textChanged.connect(self._schedule_height_update)
+        self._apply_height()
+
+    def text(self) -> str:
+        return _normalize_newlines(self.toPlainText())
+
+    def setText(self, text: str) -> None:
+        normalized = _normalize_newlines(text)
+        if self.toPlainText() != normalized:
+            self.setPlainText(normalized)
+            cursor = self.textCursor()
+            cursor.movePosition(QTextCursor.MoveOperation.End)
+            self.setTextCursor(cursor)
+        self._apply_height()
+
+    def clear(self) -> None:
+        super().clear()
+        self._apply_height()
+
+    def insertFromMimeData(self, source: QMimeData) -> None:
+        if source.hasText():
+            normalized = QMimeData()
+            normalized.setText(_normalize_newlines(source.text()))
+            super().insertFromMimeData(normalized)
+            return
+        super().insertFromMimeData(source)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                self.insertPlainText("\n")
+                self._apply_height()
+            else:
+                self.returnPressed.emit()
+            event.accept()
+            return
+
         if event.key() == Qt.Key.Key_Escape:
             self.clear()
             self.clearFocus()
             event.accept()
             return
+
         super().keyPressEvent(event)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._schedule_height_update()
+
+    def _schedule_height_update(self) -> None:
+        if self._height_pending:
+            return
+        self._height_pending = True
+        QTimer.singleShot(0, self._apply_height)
+
+    def _apply_height(self) -> None:
+        if self._adjusting_height:
+            return
+        self._height_pending = False
+        self._adjusting_height = True
+        try:
+            line_count = min(self._visible_line_count(), self.MAX_VISIBLE_LINES)
+            target = (
+                max(1, line_count) * QFontMetrics(self.font()).lineSpacing()
+                + self.HEIGHT_EXTRA
+            )
+            if self.height() != target:
+                self.setFixedHeight(target)
+        finally:
+            self._adjusting_height = False
+
+    def _visible_line_count(self) -> int:
+        text = self.text()
+        if not text:
+            return 1
+
+        width = self.viewport().width()
+        if width <= 0:
+            width = max(1, self.width() - 12)
+        option = QTextOption()
+        option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+
+        count = 0
+        for paragraph in text.split("\n"):
+            layout = QTextLayout(paragraph, self.font())
+            layout.setTextOption(option)
+            layout.beginLayout()
+            lines = 0
+            while True:
+                line = layout.createLine()
+                if not line.isValid():
+                    break
+                line.setLineWidth(width)
+                lines += 1
+            layout.endLayout()
+            count += max(1, lines)
+            if count >= self.MAX_VISIBLE_LINES:
+                return self.MAX_VISIBLE_LINES
+        return max(1, count)
 
 
 class TodoRow(QWidget):
@@ -220,3 +338,7 @@ class TodoView(QWidget):
             self._list_layout.activate()
             self._list_content.adjustSize()
             self._scroll_area.ensureWidgetVisible(row)
+
+
+def _normalize_newlines(text: str) -> str:
+    return text.replace("\r\n", "\n").replace("\r", "\n")
