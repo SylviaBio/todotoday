@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QCursor, QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
     QHBoxLayout,
@@ -67,10 +67,55 @@ class CompletionCircle(QAbstractButton):
             painter.drawPath(check)
 
 
+class DeleteButton(QAbstractButton):
+    """固定在行尾的删除按钮；只有行悬停时绘制并接收点击。"""
+
+    SIZE = 22
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("deleteButton")
+        self.setFixedSize(self.SIZE, self.SIZE)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("删除")
+        self.setAccessibleName("删除待办")
+        self._hovered = False
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+
+    def is_hovered(self) -> bool:
+        return self._hovered
+
+    def set_hovered(self, hovered: bool) -> None:
+        hovered = bool(hovered)
+        if hovered == self._hovered:
+            return
+        self._hovered = hovered
+        self.setAttribute(
+            Qt.WidgetAttribute.WA_TransparentForMouseEvents,
+            not hovered,
+        )
+        self.update()
+
+    def sizeHint(self) -> QSize:
+        return QSize(self.SIZE, self.SIZE)
+
+    def paintEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        if not self._hovered:
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor(120, 85, 65), 1.4))
+        painter.setBrush(QColor(245, 232, 210))
+        painter.drawRoundedRect(QRectF(2, 2, 18, 18), 4, 4)
+        painter.drawLine(7, 7, 15, 15)
+        painter.drawLine(15, 7, 7, 15)
+
+
 class TodoRow(QWidget):
-    """一行待办：完成圆圈 + 换行文本 + 右侧固定占位。"""
+    """一行待办：完成圆圈 + 换行文本 + 行尾删除按钮。"""
 
     toggle_requested = Signal(str)
+    delete_requested = Signal(str)
 
     RIGHT_SLOT_WIDTH = 22
 
@@ -91,8 +136,8 @@ class TodoRow(QWidget):
         self._label.setObjectName("todoText")
         self._label.set_completed(item.completed)
 
-        self._right_slot = QWidget(self)
-        self._right_slot.setFixedSize(self.RIGHT_SLOT_WIDTH, self.RIGHT_SLOT_WIDTH)
+        self._delete_button = DeleteButton(self)
+        self.setMouseTracking(True)
 
         self._layout = QHBoxLayout(self)
         self._layout.setContentsMargins(4, 6, 4, 6)
@@ -102,11 +147,14 @@ class TodoRow(QWidget):
         )
         self._layout.addWidget(self._label, 1)
         self._layout.addWidget(
-            self._right_slot, 0, Qt.AlignmentFlag.AlignTop
+            self._delete_button, 0, Qt.AlignmentFlag.AlignTop
         )
 
         self._circle.clicked.connect(
             lambda: self.toggle_requested.emit(self._item.id)
+        )
+        self._delete_button.clicked.connect(
+            lambda: self.delete_requested.emit(self._item.id)
         )
 
     @property
@@ -121,6 +169,22 @@ class TodoRow(QWidget):
     def circle(self) -> CompletionCircle:
         return self._circle
 
+    @property
+    def delete_button(self) -> DeleteButton:
+        return self._delete_button
+
+    def set_delete_hovered(self, hovered: bool) -> None:
+        self._delete_button.set_hovered(hovered)
+
+    def enterEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        self.set_delete_hovered(True)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        if not self.rect().contains(self.mapFromGlobal(QCursor.pos())):
+            self.set_delete_hovered(False)
+        super().leaveEvent(event)
+
     def hasHeightForWidth(self) -> bool:
         return True
 
@@ -131,7 +195,7 @@ class TodoRow(QWidget):
             - margins.left()
             - margins.right()
             - self._circle.width()
-            - self._right_slot.width()
+            - self._delete_button.width()
             - 2 * self._layout.spacing()
         )
         text_height = self._label.heightForWidth(max(1, text_width))
@@ -139,7 +203,7 @@ class TodoRow(QWidget):
             max(
                 text_height,
                 self._circle.height(),
-                self._right_slot.height(),
+                self._delete_button.height(),
             )
             + margins.top()
             + margins.bottom()
@@ -155,7 +219,7 @@ class TodoRow(QWidget):
             max(
                 self._label.minimumSizeHint().height(),
                 self._circle.height(),
-                self._right_slot.height(),
+                self._delete_button.height(),
             )
             + margins.top()
             + margins.bottom(),

@@ -5,9 +5,10 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QCursor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QStackedWidget
 
 from todotoday.data import TodoStore
 from todotoday.ui.todo_row import TodoRow
@@ -83,6 +84,68 @@ class TodoRowTest(unittest.TestCase):
         other_view.close()
         other_view.deleteLater()
         QApplication.processEvents()
+
+    def test_hover_shows_delete_without_moving_text(self) -> None:
+        item = self.store.add("hover me")
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._row_for(item.id)
+        button = row.delete_button
+        width_before = row.label.width()
+        x_before = row.label.x()
+
+        saved_cursor = QCursor.pos()
+        QCursor.setPos(1000, 1000)
+        QApplication.sendEvent(row, QEvent(QEvent.Type.Leave))
+        QApplication.processEvents()
+        try:
+            self.assertFalse(button.is_hovered())
+            self.assertTrue(
+                button.testAttribute(
+                    Qt.WidgetAttribute.WA_TransparentForMouseEvents
+                )
+            )
+            QApplication.sendEvent(row, QEvent(QEvent.Type.Enter))
+            QApplication.processEvents()
+            self.assertTrue(button.is_hovered())
+            self.assertFalse(
+                button.testAttribute(
+                    Qt.WidgetAttribute.WA_TransparentForMouseEvents
+                )
+            )
+            self.assertEqual(row.label.width(), width_before)
+            self.assertEqual(row.label.x(), x_before)
+
+            QApplication.sendEvent(row, QEvent(QEvent.Type.Leave))
+            QApplication.processEvents()
+            self.assertFalse(button.is_hovered())
+            self.assertEqual(row.label.width(), width_before)
+            self.assertEqual(row.label.x(), x_before)
+        finally:
+            QCursor.setPos(saved_cursor)
+
+    def test_delete_click_removes_item_and_returns_to_empty_state(self) -> None:
+        item = self.store.add("delete me")
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._row_for(item.id)
+        row.set_delete_hovered(True)
+        QTest.mouseClick(row.delete_button, Qt.MouseButton.LeftButton)
+        QTest.qWait(10)
+        self.assertEqual(self.store.items(), [])
+        pages = self.view.findChild(QStackedWidget, "todoPages")
+        self.assertEqual(pages.currentWidget().objectName(), "emptyState")
+
+    def test_completed_item_can_be_deleted(self) -> None:
+        item = self.store.add("completed delete")
+        self.store.toggle_completed(item.id)
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._row_for(item.id)
+        row.set_delete_hovered(True)
+        QTest.mouseClick(row.delete_button, Qt.MouseButton.LeftButton)
+        QTest.qWait(10)
+        self.assertEqual(self.store.items(), [])
 
 
 if __name__ == "__main__":
