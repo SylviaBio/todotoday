@@ -2,16 +2,17 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QCursor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QStackedWidget
+from PySide6.QtWidgets import QApplication, QScrollArea, QStackedWidget
 
 from todotoday.data import TodoStore
-from todotoday.ui.todo_row import TodoRow
+from todotoday.ui.todo_row import TodoEdit, TodoRow
 from todotoday.ui.todo_view import TodoView
 
 _APP = QApplication.instance() or QApplication([])
@@ -69,6 +70,191 @@ class TodoRowTest(unittest.TestCase):
         self.assertFalse(row.circle.is_completed())
         self.assertFalse(row.label.is_completed())
         self.assertFalse(row.label._display_font().strikeOut())
+
+    def _start_edit(self, item_id: str) -> TodoRow:
+        row = self._row_for(item_id)
+        QTest.mouseClick(row.label, Qt.MouseButton.LeftButton)
+        QTest.qWait(15)
+        row = self._row_for(item_id)
+        self.assertTrue(row.is_editing())
+        self.assertIsNotNone(row.editor)
+        return row
+
+    def test_click_text_enters_edit_and_only_one_row_edits(self) -> None:
+        first = self.store.add("first")
+        second = self.store.add("second")
+        self.view.refresh()
+        QApplication.processEvents()
+
+        row_first = self._start_edit(first.id)
+        self.assertIsNotNone(row_first.editor)
+        row_second = self._row_for(second.id)
+        QTest.mouseClick(row_second.label, Qt.MouseButton.LeftButton)
+        QTest.qWait(20)
+
+        self.assertFalse(self._row_for(first.id).is_editing())
+        self.assertTrue(self._row_for(second.id).is_editing())
+        self.assertEqual(len(self.view.findChildren(TodoEdit)), 1)
+        self.assertEqual(self.store.get(first.id).text, "first")
+
+    def test_enter_saves_in_place(self) -> None:
+        item = self.store.add("old")
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._start_edit(item.id)
+        row.editor.setText("new")
+        QTest.keyClick(row.editor, Qt.Key.Key_Return)
+        QTest.qWait(20)
+
+        self.assertEqual(self.store.get(item.id).text, "new")
+        self.assertIs(self._row_for(item.id), row)
+        self.assertFalse(row.is_editing())
+        self.assertEqual(row.label.text(), "new")
+        self.assertEqual(self._row_for(item.id).label.text(), "new")
+
+    def test_unchanged_text_skips_write(self) -> None:
+        item = self.store.add("same")
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._start_edit(item.id)
+        with mock.patch.object(
+            self.store, "update_text", wraps=self.store.update_text
+        ) as update:
+            QTest.keyClick(row.editor, Qt.Key.Key_Return)
+            QTest.qWait(20)
+            update.assert_not_called()
+        self.assertFalse(row.is_editing())
+
+    def test_focus_out_saves(self) -> None:
+        item = self.store.add("focus")
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._start_edit(item.id)
+        row.editor.setText("focus saved")
+        row.editor.clearFocus()
+        QTest.qWait(20)
+        self.assertEqual(self.store.get(item.id).text, "focus saved")
+        self.assertFalse(self._row_for(item.id).is_editing())
+
+    def test_edit_then_circle_click_saves_and_toggles(self) -> None:
+        item = self.store.add("edit then complete")
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._start_edit(item.id)
+        row.editor.setText("edited before complete")
+        QTest.mouseClick(row.circle, Qt.MouseButton.LeftButton)
+        QTest.qWait(20)
+
+        updated = self.store.get(item.id)
+        self.assertEqual(updated.text, "edited before complete")
+        self.assertTrue(updated.completed)
+        self.assertFalse(self._row_for(item.id).is_editing())
+        self.assertTrue(self._row_for(item.id).circle.is_completed())
+
+    def test_edit_then_delete_click_saves_and_deletes(self) -> None:
+        item = self.store.add("edit then delete")
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._start_edit(item.id)
+        row.editor.setText("edited before delete")
+        row.set_delete_hovered(True)
+        QTest.mouseClick(row.delete_button, Qt.MouseButton.LeftButton)
+        QTest.qWait(20)
+        self.assertEqual(self.store.items(), [])
+        self.assertEqual(self.view.findChildren(TodoEdit), [])
+
+    def test_escape_cancels_edit(self) -> None:
+        item = self.store.add("original")
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._start_edit(item.id)
+        row.editor.setText("cancelled")
+        QTest.keyClick(row.editor, Qt.Key.Key_Escape)
+        QTest.qWait(20)
+        self.assertEqual(self.store.get(item.id).text, "original")
+        self.assertEqual(self._row_for(item.id).label.text(), "original")
+        self.assertFalse(self._row_for(item.id).is_editing())
+
+    def test_blank_edit_restores_original(self) -> None:
+        item = self.store.add("original")
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._start_edit(item.id)
+        row.editor.setText("   ")
+        QTest.keyClick(row.editor, Qt.Key.Key_Return)
+        QTest.qWait(20)
+        self.assertEqual(self.store.get(item.id).text, "original")
+        self.assertEqual(self._row_for(item.id).label.text(), "original")
+        self.assertFalse(self._row_for(item.id).is_editing())
+
+    def test_control_enter_inserts_newline_and_saves_multiline(self) -> None:
+        item = self.store.add("line")
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._start_edit(item.id)
+        row.editor.setText("line")
+        QTest.keyClick(
+            row.editor,
+            Qt.Key.Key_Return,
+            Qt.KeyboardModifier.ControlModifier,
+        )
+        QTest.keyClicks(row.editor, "two")
+        QTest.qWait(20)
+        self.assertIn("\n", row.editor.text())
+        self.assertEqual(self.store.get(item.id).text, "line")
+        QTest.keyClick(row.editor, Qt.Key.Key_Return)
+        QTest.qWait(20)
+        self.assertEqual(self.store.get(item.id).text, "line\ntwo")
+        row = self._row_for(item.id)
+        self.assertEqual(row.label.text(), "line\ntwo")
+        self.assertGreater(row.height(), row.label.fontMetrics().height())
+
+    def test_switch_row_while_editing_saves_first_and_edits_second(self) -> None:
+        first = self.store.add("first")
+        second = self.store.add("second")
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._start_edit(first.id)
+        row.editor.setText("first edited")
+        QTest.mouseClick(
+            self._row_for(second.id).label,
+            Qt.MouseButton.LeftButton,
+        )
+        QTest.qWait(20)
+        self.assertEqual(self.store.get(first.id).text, "first edited")
+        self.assertTrue(self._row_for(second.id).is_editing())
+        self.assertFalse(self._row_for(first.id).is_editing())
+
+    def test_completed_item_can_be_edited_without_losing_state(self) -> None:
+        item = self.store.add("completed")
+        self.store.toggle_completed(item.id)
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._start_edit(item.id)
+        row.editor.setText("completed edited")
+        QTest.keyClick(row.editor, Qt.Key.Key_Return)
+        QTest.qWait(20)
+        updated = self.store.get(item.id)
+        self.assertEqual(updated.text, "completed edited")
+        self.assertTrue(updated.completed)
+        self.assertTrue(self._row_for(item.id).label.is_completed())
+
+    def test_minimum_size_has_no_horizontal_overflow(self) -> None:
+        item = self.store.add("A" * 200 + " 一段很长的中文待办内容" * 8)
+        self.view.resize(240, 200)
+        self.view.refresh()
+        QApplication.processEvents()
+        scroll = self.view.findChild(QScrollArea, "todoScrollArea")
+        row = self._row_for(item.id)
+        self.assertEqual(
+            scroll.horizontalScrollBarPolicy(),
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff,
+        )
+        self.assertFalse(scroll.horizontalScrollBar().isVisible())
+        self.assertLessEqual(row.width(), scroll.viewport().width())
+        self.assertGreater(row.label.width(), 0)
+        self.assertLessEqual(row.circle.geometry().right(), row.width())
+        self.assertLessEqual(row.delete_button.geometry().right(), row.width())
 
     def test_completed_style_is_restored_after_reload(self) -> None:
         item = self.store.add("persisted")

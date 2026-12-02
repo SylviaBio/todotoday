@@ -73,6 +73,7 @@ class TodoView(QWidget):
         self._store = store
         self._rows_by_id: dict[str, TodoRow] = {}
         self._new_item_id: str | None = None
+        self._editing_item_id: str | None = None
 
         self.setObjectName("todoView")
         self.setSizePolicy(
@@ -137,6 +138,7 @@ class TodoView(QWidget):
 
     def refresh(self) -> None:
         """按 store.items() 重建行并切换空状态/列表页。"""
+        self._editing_item_id = None
         while self._list_layout.count():
             layout_item = self._list_layout.takeAt(0)
             widget = layout_item.widget()
@@ -150,6 +152,10 @@ class TodoView(QWidget):
             row = TodoRow(item)
             row.toggle_requested.connect(self._toggle_item)
             row.delete_requested.connect(self._delete_item)
+            row.edit_requested.connect(self._begin_edit)
+            row.edit_saved.connect(self._save_edit)
+            row.edit_cancelled.connect(self._cancel_edit)
+            row.height_changed.connect(self._relayout_rows)
             self._list_layout.addWidget(row)
             self._rows_by_id[item.id] = row
         self._list_layout.addStretch(1)
@@ -159,12 +165,72 @@ class TodoView(QWidget):
         )
 
     def _toggle_item(self, item_id: str) -> None:
+        self._commit_active_edit()
         self._store.toggle_completed(item_id)
         self.refresh()
 
     def _delete_item(self, item_id: str) -> None:
+        self._commit_active_edit()
         self._store.delete(item_id)
         self.refresh()
+
+    def _begin_edit(self, item_id: str) -> None:
+        self._commit_active_edit()
+        row = self._rows_by_id.get(item_id)
+        if row is None:
+            return
+        row.begin_edit()
+        self._editing_item_id = item_id
+        self._relayout_rows()
+        self._scroll_area.ensureWidgetVisible(row)
+
+    def _save_edit(self, item_id: str, text: str) -> None:
+        row = self._rows_by_id.get(item_id)
+        if row is None:
+            self._editing_item_id = None
+            return
+
+        normalized = text.strip()
+        if not normalized:
+            row.finish_edit()
+            self._editing_item_id = None
+            return
+
+        current = row.item
+        if normalized != current.text:
+            try:
+                updated = self._store.update_text(item_id, normalized)
+            except (ValueError, OSError):
+                row.finish_edit()
+                self._editing_item_id = None
+                return
+        else:
+            updated = current
+
+        row.set_item(updated)
+        row.finish_edit()
+        self._editing_item_id = None
+        self._relayout_rows()
+        self._scroll_area.ensureWidgetVisible(row)
+
+    def _relayout_rows(self) -> None:
+        self._list_layout.activate()
+        self._list_content.adjustSize()
+
+    def _cancel_edit(self, item_id: str) -> None:
+        row = self._rows_by_id.get(item_id)
+        if row is not None:
+            row.finish_edit()
+        self._editing_item_id = None
+
+    def _commit_active_edit(self) -> None:
+        if self._editing_item_id is None:
+            return
+        row = self._rows_by_id.get(self._editing_item_id)
+        if row is None:
+            self._editing_item_id = None
+            return
+        self._save_edit(self._editing_item_id, row.editor_text())
 
     def add_current_text(self) -> None:
         text = self._input.text()
