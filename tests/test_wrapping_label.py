@@ -56,6 +56,30 @@ class WrappingLabelTest(unittest.TestCase):
         self.assertEqual(label.width(), 120)
         label.close()
 
+    def test_explicit_newline_preserves_text_and_increases_height(self) -> None:
+        label = WrappingLabel("第一行\n第二行")
+        self.assertEqual(label.text(), "第一行\n第二行")
+        single = WrappingLabel("第一行").heightForWidth(300)
+        self.assertGreater(label.heightForWidth(300), single)
+
+    def test_consecutive_empty_lines_add_height(self) -> None:
+        one_blank = WrappingLabel("a\n\nb").heightForWidth(300)
+        no_blank = WrappingLabel("a\nb").heightForWidth(300)
+        self.assertGreater(one_blank, no_blank)
+
+    def test_crlf_and_cr_are_normalized(self) -> None:
+        label = WrappingLabel("a\r\nb\rc")
+        self.assertEqual(label.text(), "a\nb\nc")
+        self.assertEqual(label.heightForWidth(300), WrappingLabel("a\nb\nc").heightForWidth(300))
+
+    def test_multiline_text_paints_without_crash(self) -> None:
+        label = WrappingLabel("a\n\nb\r\nc")
+        label.resize(220, label.heightForWidth(220))
+        label.show()
+        QApplication.processEvents()
+        self.assertFalse(label.grab().isNull())
+        label.close()
+
 
 if __name__ == "__main__":
     unittest.main()

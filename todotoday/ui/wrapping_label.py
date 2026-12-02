@@ -24,7 +24,7 @@ class WrappingLabel(QWidget):
 
     def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._text = text
+        self._text = _normalize_newlines(text)
         policy = QSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Minimum,
@@ -32,16 +32,17 @@ class WrappingLabel(QWidget):
         policy.setHeightForWidth(True)
         self.setSizePolicy(policy)
         self.setMinimumWidth(0)
-        self.setAccessibleName(text)
+        self.setAccessibleName(self._text)
 
     def text(self) -> str:
         return self._text
 
     def setText(self, text: str) -> None:
-        if text == self._text:
+        normalized = _normalize_newlines(text)
+        if normalized == self._text:
             return
-        self._text = text
-        self.setAccessibleName(text)
+        self._text = normalized
+        self.setAccessibleName(normalized)
         self.updateGeometry()
         self.update()
 
@@ -79,8 +80,12 @@ class WrappingLabel(QWidget):
             self.update()
         super().changeEvent(event)
 
+    def _display_text(self) -> str:
+        # QTextLayout 不把普通 \n 当作换行；U+2028 才是它识别的行分隔符。
+        return self._text.replace("\n", "\u2028")
+
     def _build_layout(self, width: int) -> QTextLayout:
-        layout = QTextLayout(self._text, self.font())
+        layout = QTextLayout(self._display_text(), self.font())
         option = QTextOption()
         option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
         layout.setTextOption(option)
@@ -103,3 +108,7 @@ class WrappingLabel(QWidget):
         return math.ceil(
             sum(layout.lineAt(index).height() for index in range(layout.lineCount()))
         )
+
+
+def _normalize_newlines(text: str) -> str:
+    return text.replace("\r\n", "\n").replace("\r", "\n")

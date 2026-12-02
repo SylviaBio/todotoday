@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QShortcut
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLineEdit, QStackedWidget
+from PySide6.QtWidgets import QApplication, QPlainTextEdit, QStackedWidget
 
 from todotoday.app import (
     INITIAL_SIZE,
@@ -79,7 +79,22 @@ class AppIntegrationTest(unittest.TestCase):
         QApplication.processEvents()
         view = self.window.content_widget()
         pages = view.findChild(QStackedWidget, "todoPages")
-        input_line = view.findChild(QLineEdit, "todoInput")
+        input_line = view.findChild(QPlainTextEdit, "todoInput")
+        self.assertGreater(pages.height(), 0)
+        self.assertGreater(input_line.height(), 0)
+        self.assertLessEqual(input_line.geometry().bottom(), view.height())
+        self.assertLess(pages.geometry().bottom(), input_line.geometry().top())
+
+    def test_minimum_window_with_max_input_keeps_list_visible(self) -> None:
+        self.window.resize(240, 200)
+        self.window.show()
+        QApplication.processEvents()
+        view = self.window.content_widget()
+        view.input.setText("\n".join(f"line {index}" for index in range(10)))
+        QTest.qWait(20)
+
+        pages = view.findChild(QStackedWidget, "todoPages")
+        input_line = view.findChild(QPlainTextEdit, "todoInput")
         self.assertGreater(pages.height(), 0)
         self.assertGreater(input_line.height(), 0)
         self.assertLessEqual(input_line.geometry().bottom(), view.height())
