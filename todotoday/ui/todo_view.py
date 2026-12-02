@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
-from PySide6.QtGui import QCursor, QFocusEvent, QInputMethodEvent, QKeyEvent
+from PySide6.QtGui import (
+    QCursor,
+    QFocusEvent,
+    QInputMethodEvent,
+    QKeyEvent,
+)
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -22,18 +27,19 @@ from todotoday.ui.multiline_edit import AutoGrowingTextEdit
 from todotoday.ui.todo_row import TodoRow
 from todotoday.ui.undo_history import UndoHistory
 
-_INPUT_STYLE = """
-QPlainTextEdit {
-    background: #FFFDF5;
-    border: 1px solid #D8C8A5;
-    border-radius: 4px;
-    padding: 4px 6px;
-    color: #3A3225;
-    selection-background-color: #D8C8A5;
-}
-QPlainTextEdit:focus {
-    border-color: #B59B63;
-}
+_INPUT_STYLE = f"""
+QPlainTextEdit#todoInput {{
+    background: {theme.INPUT_BACKGROUND.name()};
+    border: 1px solid {theme.INPUT_BORDER.name()};
+    border-radius: {theme.INPUT_RADIUS}px;
+    padding: {theme.INPUT_PADDING_VERTICAL}px {theme.INPUT_PADDING_HORIZONTAL}px;
+    color: {theme.TEXT_PRIMARY.name()};
+    placeholder-text-color: {theme.TEXT_PLACEHOLDER.name()};
+    selection-background-color: {theme.SELECTION_BACKGROUND.name()};
+}}
+QPlainTextEdit#todoInput:focus {{
+    border-color: {theme.INPUT_BORDER_FOCUS.name()};
+}}
 """
 
 _CLEAR_BUTTON_STYLE = """
@@ -59,13 +65,17 @@ class TodoInput(AutoGrowingTextEdit):
 
     returnPressed = Signal()
     MAX_VISIBLE_LINES = 4
+    LINE_HEIGHT = theme.INPUT_LINE_HEIGHT
+    HEIGHT_EXTRA = theme.INPUT_CHROME_HEIGHT
     PLACEHOLDER_TEXT = "添加待办，回车确认"
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("todoInput")
+        self.setFont(theme.font_for(theme.FONT_SIZE_INPUT))
         self.setPlaceholderText(self.PLACEHOLDER_TEXT)
         self.setStyleSheet(_INPUT_STYLE)
+        self.verticalScrollBar().setStyleSheet(theme.SCROLLBAR_STYLE)
         self._composing = False
         self.textChanged.connect(self._sync_placeholder)
         self._apply_height()
@@ -183,7 +193,6 @@ class TodoView(QWidget):
         self._hover_timer.start()
 
         self._input = TodoInput(self)
-        self._input.verticalScrollBar().setStyleSheet(theme.SCROLLBAR_STYLE)
         self._input.returnPressed.connect(self.add_current_text)
 
         self._clear_button = QPushButton("清空全部", self)

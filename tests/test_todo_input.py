@@ -6,11 +6,12 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QMimeData, Qt
-from PySide6.QtGui import QInputMethodEvent
+from PySide6.QtGui import QInputMethodEvent, QPalette
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QStackedWidget
 
 from todotoday.data import TodoStore
+from todotoday.ui import theme
 from todotoday.ui.todo_view import TodoInput, TodoView
 
 _APP = QApplication.instance() or QApplication([])
@@ -35,6 +36,24 @@ class TodoInputTest(unittest.TestCase):
         QTest.qWait(15)
         return self.input.height()
 
+    def test_input_uses_visual_theme(self) -> None:
+        self.assertEqual(self.one_line_height, 50)
+        self.assertEqual(self.input.font().pixelSize(), theme.FONT_SIZE_INPUT)
+        self.assertEqual(
+            self.input.palette().color(
+                QPalette.ColorRole.PlaceholderText
+            ),
+            theme.TEXT_PLACEHOLDER,
+        )
+        self.assertEqual(
+            self.input.verticalScrollBar().styleSheet(),
+            theme.SCROLLBAR_STYLE,
+        )
+        self.assertIn(
+            f"border-radius: {theme.INPUT_RADIUS}px",
+            self.input.styleSheet(),
+        )
+
     def test_default_is_one_line(self) -> None:
         self.assertEqual(self.input.height(), self.one_line_height)
         self.assertEqual(self.input.verticalScrollBar().maximum(), 0)
@@ -48,6 +67,10 @@ class TodoInputTest(unittest.TestCase):
         self.assertEqual(heights[4], heights[5])
         self.assertEqual(heights[4], heights[10])
         self.assertGreater(self.input.verticalScrollBar().maximum(), 0)
+        self.assertEqual(
+            self.input.verticalScrollBar().width(),
+            theme.SCROLLBAR_WIDTH,
+        )
 
     def test_four_lines_do_not_need_internal_scroll(self) -> None:
         self._set_lines(4)
@@ -215,7 +238,7 @@ class TodoInputTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             store = TodoStore(Path(tmp) / "todos.json")
             view = TodoView(store)
-            view.resize(240, 200)
+            view.resize(280, 280)
             view.show()
             QApplication.processEvents()
             view.input.setText("\n".join(f"line {index}" for index in range(10)))
@@ -224,8 +247,9 @@ class TodoInputTest(unittest.TestCase):
             pages = view.findChild(QStackedWidget, "todoPages")
             self.assertEqual(
                 view.input.height(),
-                4 * view.input.fontMetrics().lineSpacing() + TodoInput.HEIGHT_EXTRA,
+                4 * theme.INPUT_LINE_HEIGHT + theme.INPUT_CHROME_HEIGHT,
             )
+            self.assertEqual(view.input.height(), 122)
             self.assertGreater(pages.height(), 50)
             self.assertLessEqual(
                 view.input.geometry().bottom(),

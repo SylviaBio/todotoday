@@ -32,6 +32,7 @@ class AutoGrowingTextEdit(QPlainTextEdit):
     """
 
     MAX_VISIBLE_LINES: int | None = 4
+    LINE_HEIGHT: int | None = None
     HEIGHT_EXTRA = 11
 
     heightChanged = Signal()
@@ -211,10 +212,12 @@ class AutoGrowingTextEdit(QPlainTextEdit):
             line_count = self._visible_line_count()
             if self.MAX_VISIBLE_LINES is not None:
                 line_count = min(line_count, self.MAX_VISIBLE_LINES)
-            target = (
-                max(1, line_count) * QFontMetrics(self.font()).lineSpacing()
-                + self.HEIGHT_EXTRA
+            line_height = (
+                self.LINE_HEIGHT
+                if self.LINE_HEIGHT is not None
+                else QFontMetrics(self.font()).lineSpacing()
             )
+            target = max(1, line_count) * line_height + self.HEIGHT_EXTRA
             if self.height() != target:
                 self.setFixedHeight(target)
                 self.heightChanged.emit()
