@@ -5,9 +5,9 @@
 
 - `todotoday/ui/wrapping_label.py`：QTextLayout 换行文本，中文/无空格长串均可断行，支持显式 `\n`（含空行）。
 - `todotoday/ui/empty_state.py`：自绘淡横线，随可见高度重绘，左键不拦截。
-- `todotoday/ui/todo_view.py`：TodoView、TodoRow、TodoInput，以及左键不拦截的滚动区。
+- `todotoday/ui/todo_view.py`：TodoView、TodoRow、TodoInput，以及原生 QScrollArea（左键事件自然冒泡）。
 - `todotoday/app.py`：`create_main_window(store=None)` 支持注入；`main()` 才用 default_data_path()；去掉 Esc 退出，保留 Ctrl+Q。
-- `tests/test_wrapping_label.py`、`tests/test_todo_view.py`、`tests/test_todo_input.py`、`tests/test_app_integration.py`；更新 M1 的 Esc 断言。
+- `tests/test_wrapping_label.py`、`tests/test_empty_state.py`、`tests/test_todo_view.py`、`tests/test_todo_input.py`、`tests/test_app_integration.py`；更新 M1 的 Esc 断言。
 - `docs/m3-list-view.md`：本文件。
 
 ## 2. 核心接口
@@ -22,7 +22,7 @@
 
 - 用 QScrollArea + QVBoxLayout，不用 QListWidget：行高随宽度变化，换行、空状态和 M4 行控件更可控。
 - 自定义 QTextLayout 换行：QLabel 的 WordWrap 对无空格长串不可靠；WrapAtWordBoundaryOrAnywhere 保证无横向溢出。
-- 空白/条目/空状态不拦截左键，事件冒泡到 FloatingWindow，复用原生拖动 + 手写兜底；TodoView 不依赖 start_window_move；输入框和滚动条正常消费。
+- 空白/条目/空状态不拦截左键，原生 QScrollArea 也不额外拦截，事件自然冒泡到 FloatingWindow，复用原生拖动 + 手写兜底；TodoView 不依赖 start_window_move；输入框和滚动条正常消费。
 - 添加后对新行 `ensureWidgetVisible()`，不滚到底部：M2 的已完成条目排在新未完成条目之后，滚底会看不到新条目。
 - 输入框固定在滚动区外底部，1～4 行自动增高、超过 4 行内部滚动；刷新只读 store.items()；空状态用自绘横线填满可见区域。
 - 显式换行先规范 `\r\n`/`\r` 为 `\n`，再转 `\u2028` 交给 QTextLayout，保证高度计算与绘制一致（含连续空行）。
