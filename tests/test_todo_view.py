@@ -1,0 +1,292 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QSize, Qt
+from PySide6.QtGui import QMouseEvent
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QScrollArea, QStackedWidget
+
+from todotoday.data import TodoStore
+from todotoday.ui.empty_state import EmptyStateWidget
+from todotoday.ui.floating_window import FloatingWindow
+from todotoday.ui.todo_view import TodoRow, TodoView
+from todotoday.ui.wrapping_label import WrappingLabel
+
+_APP = QApplication.instance() or QApplication([])
+
+
+class _ManualDragWindow(FloatingWindow):
+    def start_window_move(self) -> bool:
+        return False
+
+
+def _send_mouse_global(
+    widget,
+    event_type: QEvent.Type,
+    global_pos: QPoint,
+    *,
+    buttons: Qt.MouseButton,
+    button: Qt.MouseButton = Qt.MouseButton.NoButton,
+) -> None:
+    local_pos = widget.mapFromGlobal(global_pos)
+    event = QMouseEvent(
+        event_type,
+        QPointF(local_pos),
+        QPointF(global_pos),
+        button,
+        buttons,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    QApplication.sendEvent(widget, event)
+
+
+class TodoViewTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.path = Path(self._tmp.name) / "todos.json"
+        self.store = TodoStore(self.path)
+        self.view = TodoView(self.store)
+        self.view.resize(320, 420)
+        self.view.show()
+        QApplication.processEvents()
+
+        self.pages = self.view.findChild(QStackedWidget, "todoPages")
+        self.scroll = self.view.findChild(QScrollArea, "todoScrollArea")
+        self.empty = self.view.findChild(EmptyStateWidget)
+        self.input = self.view.input
+
+    def tearDown(self) -> None:
+        self.view.close()
+        self.view.deleteLater()
+        QApplication.processEvents()
+
+    def _add(self, text: str) -> None:
+        self.input.setText(text)
+        QTest.keyClick(self.input, Qt.Key.Key_Return)
+        QTest.qWait(20)
+
+    def _row_for(self, item_id: str) -> TodoRow | None:
+        for row in self.view.findChildren(TodoRow):
+            if row.item.id == item_id:
+                return row
+        return None
+
+    def _row_texts(self) -> list[str]:
+        return [row.item.text for row in self.view.findChildren(TodoRow)]
+
+    # ---- 空状态与布局 ---------------------------------------------
+
+    def test_empty_state_is_shown_and_fills_list_area(self) -> None:
+        self.assertIs(self.pages.currentWidget(), self.empty)
+        self.assertTrue(self.empty.isVisible())
+        self.assertFalse(self.scroll.isVisible())
+
+        self.view.resize(240, 200)
+        QApplication.processEvents()
+        self.assertGreater(self.empty.width(), 0)
+        self.assertGreater(self.empty.height(), 0)
+        self.assertGreaterEqual(self.empty.height(), self.pages.height() - 2)
+        self.assertGreater(self.input.height(), 0)
+        self.assertLessEqual(self.input.geometry().bottom(), self.view.height())
+
+    def test_minimum_size_keeps_list_and_input_visible(self) -> None:
+        self.view.resize(240, 200)
+        QApplication.processEvents()
+        self.assertGreater(self.pages.height(), 0)
+        self.assertGreater(self.input.height(), 0)
+        self.assertLess(self.pages.geometry().bottom(), self.input.geometry().top())
+
+    # ---- 添加与持久化 ---------------------------------------------
+
+    def test_add_via_return_persists_and_clears_input(self) -> None:
+        self._add("  buy milk  ")
+        items = self.store.items()
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].text, "buy milk")
+        self.assertEqual(self.input.text(), "")
+        self.assertIs(self.pages.currentWidget(), self.scroll)
+        self.assertFalse(self.empty.isVisible())
+
+        row = self._row_for(items[0].id)
+        self.assertIsNotNone(row)
+        self.assertEqual(row.item.text, "buy milk")
+        self.assertEqual(TodoStore(self.path).items()[0].text, "buy milk")
+
+    def test_blank_input_does_not_add(self) -> None:
+        for text in ("", "   ", "\n\t"):
+            with self.subTest(text=repr(text)):
+                self._add(text)
+        self.assertEqual(self.store.items(), [])
+        self.assertIs(self.pages.currentWidget(), self.empty)
+
+    def test_input_escape_clears_text_and_releases_focus(self) -> None:
+        self.input.setFocus()
+        QApplication.processEvents()
+        self.input.setText("abc")
+        QTest.keyClick(self.input, Qt.Key.Key_Escape)
+        QApplication.processEvents()
+        self.assertEqual(self.input.text(), "")
+        self.assertFalse(self.input.hasFocus())
+        self.assertEqual(self.store.items(), [])
+
+    def test_reload_view_displays_persisted_items(self) -> None:
+        self._add("persisted")
+        new_store = TodoStore(self.path)
+        other_view = TodoView(new_store)
+        other_view.resize(320, 420)
+        other_view.show()
+        QApplication.processEvents()
+        texts = [row.item.text for row in other_view.findChildren(TodoRow)]
+        self.assertEqual(texts, ["persisted"])
+        other_view.close()
+        other_view.deleteLater()
+        QApplication.processEvents()
+
+    # ---- 长文本与滚动 ---------------------------------------------
+
+    def test_long_text_wraps_without_horizontal_scrollbar(self) -> None:
+        long_text = "A" * 300 + " " + "很长的中文内容" * 20
+        self._add(long_text)
+        row = self.view.findChildren(TodoRow)[0]
+        label = row.findChild(WrappingLabel)
+        self.assertIsNotNone(label)
+        self.assertEqual(
+            self.scroll.horizontalScrollBarPolicy(),
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff,
+        )
+        self.assertFalse(self.scroll.horizontalScrollBar().isVisible())
+        narrow_height = label.heightForWidth(120)
+        wide_height = label.heightForWidth(400)
+        self.assertGreater(narrow_height, wide_height)
+        self.assertGreater(row.height(), label.fontMetrics().height() * 2)
+
+        self.view.resize(220, 420)
+        QApplication.processEvents()
+        self.assertFalse(self.scroll.horizontalScrollBar().isVisible())
+
+    def test_many_items_scroll_and_input_stays_at_bottom(self) -> None:
+        for index in range(30):
+            self.store.add(f"item {index}")
+        self.view.refresh()
+        QApplication.processEvents()
+
+        self.assertGreater(self.scroll.verticalScrollBar().maximum(), 0)
+        self.assertTrue(self.input.isVisible())
+        self.assertNotEqual(self.input.parentWidget(), self.scroll.widget())
+        self.assertLess(
+            self.pages.geometry().bottom(),
+            self.input.geometry().top(),
+        )
+
+    def test_new_incomplete_item_is_scrolled_into_view(self) -> None:
+        seeded = [self.store.add(f"item {index}") for index in range(30)]
+        for item in seeded[15:]:
+            self.store.set_completed(item.id, True)
+        self.view.resize(300, 200)
+        self.view.refresh()
+        QApplication.processEvents()
+        self.assertGreater(self.scroll.verticalScrollBar().maximum(), 0)
+
+        self._add("new item")
+        row = self._row_for(self.store.items()[15].id)
+        self.assertIsNotNone(row)
+        QTest.qWait(30)
+        position = row.mapTo(self.scroll.viewport(), QPoint(0, 0))
+        visible_area = QRect(position, row.size())
+        self.assertTrue(self.scroll.viewport().rect().intersects(visible_area))
+
+    # ---- 排序与页面切换 -------------------------------------------
+
+    def test_rows_follow_store_order(self) -> None:
+        first = self.store.add("unfinished 1")
+        completed = self.store.add("completed")
+        last = self.store.add("unfinished 2")
+        self.store.set_completed(completed.id, True)
+        self.view.refresh()
+        QApplication.processEvents()
+        self.assertEqual(
+            self._row_texts(),
+            [item.text for item in self.store.items()],
+        )
+
+    def test_refresh_switches_between_empty_and_list(self) -> None:
+        item = self.store.add("one")
+        self.view.refresh()
+        self.assertIs(self.pages.currentWidget(), self.scroll)
+        self.store.clear()
+        self.view.refresh()
+        QApplication.processEvents()
+        self.assertIs(self.pages.currentWidget(), self.empty)
+        self.assertIsNone(self._row_for(item.id))
+
+    # ---- 拖动事件冒泡 ---------------------------------------------
+
+    def _drag_view(self, view: TodoView, target_factory) -> None:
+        shell = _ManualDragWindow()
+        shell.resize(320, 420)
+        shell.move(100, 100)
+        shell.set_content_widget(view)
+        shell.show()
+        QApplication.processEvents()
+
+        target = target_factory(view)
+        start = shell.pos()
+        press_global = target.mapToGlobal(
+            QPoint(target.width() // 2, target.height() // 2)
+        )
+        _send_mouse_global(
+            target,
+            QEvent.Type.MouseButtonPress,
+            press_global,
+            buttons=Qt.MouseButton.LeftButton,
+            button=Qt.MouseButton.LeftButton,
+        )
+        target_global = press_global + QPoint(60, 40)
+        _send_mouse_global(
+            target,
+            QEvent.Type.MouseMove,
+            target_global,
+            buttons=Qt.MouseButton.LeftButton,
+        )
+        _send_mouse_global(
+            target,
+            QEvent.Type.MouseButtonRelease,
+            target_global,
+            buttons=Qt.MouseButton.NoButton,
+            button=Qt.MouseButton.LeftButton,
+        )
+        QApplication.processEvents()
+        moved = shell.pos()
+
+        shell.close()
+        shell.deleteLater()
+        QApplication.processEvents()
+        self.assertNotEqual(moved, start)
+
+    def test_empty_state_press_moves_window(self) -> None:
+        store = TodoStore(Path(self._tmp.name) / "drag-empty.json")
+        view = TodoView(store)
+        view.resize(320, 420)
+        self._drag_view(
+            view,
+            lambda current: current.findChild(EmptyStateWidget),
+        )
+
+    def test_row_press_moves_window(self) -> None:
+        store = TodoStore(Path(self._tmp.name) / "drag-row.json")
+        store.add("draggable row")
+        view = TodoView(store)
+        view.resize(320, 420)
+        self._drag_view(
+            view,
+            lambda current: current.findChild(TodoRow).findChild(WrappingLabel),
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
