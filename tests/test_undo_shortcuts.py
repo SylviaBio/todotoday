@@ -6,11 +6,13 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QInputMethodEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from todotoday.app import create_main_window, install_shortcuts
 from todotoday.data import TodoStore
+from todotoday.ui.empty_state import EmptyStateWidget
 from todotoday.ui.todo_row import TodoEdit, TodoRow
 from todotoday.ui.todo_view import TodoView
 
@@ -170,6 +172,90 @@ class UndoRedoShortcutsTest(unittest.TestCase):
 
         self._undo()
         self.assertEqual([item.text for item in self.store.items()], ["one"])
+
+    def test_typing_english_undoes_last_word(self) -> None:
+        self.input.setFocus()
+        QApplication.processEvents()
+        QTest.keyClicks(self.input, "write my paper. and check it")
+        QTest.qWait(20)
+
+        self._undo()
+        self.assertEqual(self.input.text(), "write my paper. and check")
+
+        self._redo_with_y()
+        self.assertEqual(
+            self.input.text(),
+            "write my paper. and check it",
+        )
+
+    def test_ime_commit_then_digits_undo_only_digits(self) -> None:
+        self.input.setFocus()
+        QApplication.processEvents()
+        commit = QInputMethodEvent()
+        commit.setCommitString("我要")
+        QApplication.sendEvent(self.input, commit)
+        QTest.keyClicks(self.input, "123")
+        QTest.qWait(20)
+        self.assertEqual(self.input.text(), "我要123")
+
+        self._undo()
+        self.assertEqual(self.input.text(), "我要")
+
+        self._redo_with_y()
+        self.assertEqual(self.input.text(), "我要123")
+
+    def test_clear_all_releases_focus_and_undo_restores_list(self) -> None:
+        self._add("item")
+        QTest.keyClicks(self.input, "1")
+        QTest.qWait(20)
+        self.assertTrue(self.input.hasFocus())
+
+        QTest.mouseClick(
+            self.view.clear_button, Qt.MouseButton.LeftButton
+        )
+        QTest.qWait(20)
+        self.assertEqual(self.store.items(), [])
+        self.assertFalse(self.input.hasFocus())
+        self.assertEqual(self.input.text(), "1")
+
+        self._undo(self.window)
+        self.assertEqual(
+            [item.text for item in self.store.items()],
+            ["item"],
+        )
+        self.assertEqual(self.input.text(), "1")
+
+        self._redo_with_y(self.window)
+        self.assertEqual(self.store.items(), [])
+
+    def test_undo_falls_back_to_list_after_text_history_exhausted(self) -> None:
+        self._add("item")
+        QTest.keyClicks(self.input, "1")
+        QTest.qWait(20)
+
+        self._undo()
+        self.assertEqual(self.input.text(), "")
+        self.assertTrue(self.input.document().isRedoAvailable())
+        self.assertFalse(self.input.document().isUndoAvailable())
+        self.assertEqual(len(self.store.items()), 1)
+
+        self._undo()
+        self.assertEqual(self.store.items(), [])
+
+        empty = self.view.findChild(EmptyStateWidget)
+        self.assertIsNotNone(empty)
+        QTest.mouseClick(
+            empty,
+            Qt.MouseButton.LeftButton,
+        )
+        QTest.qWait(20)
+        self.assertFalse(self.input.hasFocus())
+
+        self._redo_with_y(self.window)
+        self.assertEqual(
+            [item.text for item in self.store.items()],
+            ["item"],
+        )
 
     def test_clear_all_undo_redo_via_shortcuts(self) -> None:
         self._add("one")

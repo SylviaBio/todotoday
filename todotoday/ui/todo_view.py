@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QCursor, QKeyEvent
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtGui import QCursor, QFocusEvent, QInputMethodEvent, QKeyEvent
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -58,31 +58,63 @@ class TodoInput(AutoGrowingTextEdit):
 
     returnPressed = Signal()
     MAX_VISIBLE_LINES = 4
+    PLACEHOLDER_TEXT = "添加待办，回车确认"
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("todoInput")
-        self.setPlaceholderText("添加待办，回车确认")
+        self.setPlaceholderText(self.PLACEHOLDER_TEXT)
         self.setStyleSheet(_INPUT_STYLE)
+        self._composing = False
+        self.textChanged.connect(self._sync_placeholder)
         self._apply_height()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                self.finish_undo_group()
                 self.insertPlainText("\n")
                 self._apply_height()
             else:
+                self.finish_undo_group()
                 self.returnPressed.emit()
             event.accept()
             return
 
         if event.key() == Qt.Key.Key_Escape:
+            self.finish_undo_group()
             self.clear()
             self.clearFocus()
             event.accept()
             return
 
         super().keyPressEvent(event)
+
+    def inputMethodEvent(self, event: QInputMethodEvent) -> None:
+        self._composing = bool(event.preeditString())
+        if self._composing:
+            self.setPlaceholderText("")
+            super().inputMethodEvent(event)
+            return
+
+        self.setPlaceholderText("")
+        super().inputMethodEvent(event)
+        self._sync_placeholder()
+
+    def focusOutEvent(self, event: QFocusEvent) -> None:
+        self._composing = False
+        super().focusOutEvent(event)
+        self._sync_placeholder()
+
+    def clear(self) -> None:
+        self._composing = False
+        super().clear()
+        self._sync_placeholder()
+
+    def _sync_placeholder(self) -> None:
+        self.setPlaceholderText(
+            "" if self._composing else self.PLACEHOLDER_TEXT
+        )
 
 
 class TodoView(QWidget):
@@ -130,6 +162,9 @@ class TodoView(QWidget):
         self._scroll_area.setWidget(self._list_content)
         self._list_content.setAutoFillBackground(False)
         self._list_content.setStyleSheet("background: transparent;")
+        self._empty_state.installEventFilter(self)
+        self._scroll_area.viewport().installEventFilter(self)
+        self._list_content.installEventFilter(self)
 
         self._pages.setAutoFillBackground(False)
         self._pages.setStyleSheet(
@@ -183,6 +218,15 @@ class TodoView(QWidget):
         for row in self._rows_by_id.values():
             row.set_delete_hovered(False)
         super().hideEvent(event)
+
+    def eventFilter(self, watched, event) -> bool:  # noqa: ANN001 - Qt 事件
+        if (
+            event.type() == QEvent.Type.MouseButtonPress
+            and event.button() == Qt.MouseButton.LeftButton
+            and self._input.hasFocus()
+        ):
+            self._input.clearFocus()
+        return super().eventFilter(watched, event)
 
     def _sync_delete_hover(self) -> None:
         """按全局鼠标位置只点亮当前行，保证删除键不会残留或多个共存。"""
@@ -254,6 +298,7 @@ class TodoView(QWidget):
             return
         self._history.record(before)
         self.refresh()
+        self._release_input_focus()
 
     def _delete_item(self, item_id: str) -> None:
         self._commit_active_edit()
@@ -264,6 +309,7 @@ class TodoView(QWidget):
             return
         self._history.record(before)
         self.refresh()
+        self._release_input_focus()
 
     def _begin_edit(self, item_id: str) -> None:
         self._commit_active_edit()
@@ -305,6 +351,10 @@ class TodoView(QWidget):
         self._editing_item_id = None
         self._relayout_rows()
         self._scroll_area.ensureWidgetVisible(row)
+
+    def _release_input_focus(self) -> None:
+        if self._input.hasFocus():
+            self._input.clearFocus()
 
     def _relayout_rows(self) -> None:
         self._list_layout.activate()
@@ -354,6 +404,7 @@ class TodoView(QWidget):
             return
         self._history.record(before)
         self.refresh()
+        self._release_input_focus()
 
     def undo(self) -> bool:
         """撤销最近一次列表改动；没有历史时不写盘。"""
