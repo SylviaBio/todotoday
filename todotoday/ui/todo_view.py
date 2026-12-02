@@ -11,8 +11,6 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QFrame,
-    QHBoxLayout,
-    QPushButton,
     QScrollArea,
     QSizePolicy,
     QStackedWidget,
@@ -25,6 +23,7 @@ from todotoday.ui import theme
 from todotoday.ui.empty_state import EmptyStateWidget
 from todotoday.ui.multiline_edit import AutoGrowingTextEdit
 from todotoday.ui.todo_row import TodoRow
+from todotoday.ui.top_bar import ClearButton, TopBar
 from todotoday.ui.undo_history import UndoHistory
 
 _INPUT_STYLE = f"""
@@ -41,24 +40,6 @@ QPlainTextEdit#todoInput:focus {{
     border-color: {theme.INPUT_BORDER_FOCUS.name()};
 }}
 """
-
-_CLEAR_BUTTON_STYLE = """
-QPushButton#clearAllButton {
-    background: #FFFDF5;
-    border: 1px solid #D8C8A5;
-    border-radius: 3px;
-    padding: 2px 8px;
-    color: #6A5A42;
-}
-QPushButton#clearAllButton:hover {
-    border-color: #B59B63;
-}
-QPushButton#clearAllButton:disabled {
-    border-color: #E6D9B8;
-    color: #B8AA90;
-}
-"""
-
 
 class TodoInput(AutoGrowingTextEdit):
     """1～4 行自动增高的输入框；Enter 提交，Cmd/Ctrl+Enter 换行。"""
@@ -195,29 +176,17 @@ class TodoView(QWidget):
         self._input = TodoInput(self)
         self._input.returnPressed.connect(self.add_current_text)
 
-        self._clear_button = QPushButton("清空全部", self)
-        self._clear_button.setObjectName("clearAllButton")
-        self._clear_button.setAccessibleName("清空全部待办")
-        self._clear_button.setToolTip("清空全部待办")
-        self._clear_button.setStyleSheet(_CLEAR_BUTTON_STYLE)
-        self._clear_button.setFixedHeight(24)
-        self._clear_button.setSizePolicy(
-            QSizePolicy.Policy.Fixed,
-            QSizePolicy.Policy.Fixed,
-        )
+        self._top_bar = TopBar(parent=self)
+        self._clear_button = self._top_bar.clear_button
         self._clear_button.clicked.connect(self.clear_all)
-
-        toolbar = QHBoxLayout()
-        toolbar.setContentsMargins(0, 0, 0, 0)
-        toolbar.setSpacing(0)
-        toolbar.addStretch(1)
-        toolbar.addWidget(self._clear_button)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(*theme.TODO_VIEW_MARGINS)
-        layout.setSpacing(6)
-        layout.addLayout(toolbar)
+        layout.setSpacing(0)
+        layout.addWidget(self._top_bar, 0)
+        layout.addSpacing(theme.HEADER_LIST_GAP)
         layout.addWidget(self._pages, 1)
+        layout.addSpacing(theme.LIST_INPUT_GAP)
         layout.addWidget(self._input, 0)
 
         self.refresh()
@@ -271,7 +240,11 @@ class TodoView(QWidget):
         return self._input
 
     @property
-    def clear_button(self) -> QPushButton:
+    def top_bar(self) -> TopBar:
+        return self._top_bar
+
+    @property
+    def clear_button(self) -> ClearButton:
         return self._clear_button
 
     def refresh(self) -> None:
