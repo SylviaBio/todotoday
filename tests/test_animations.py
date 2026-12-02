@@ -139,6 +139,84 @@ class CompletionMotionTest(unittest.TestCase):
         QTest.qWait(500)
         self.assertFalse(self.store.get(self.first.id).completed)
 
+    def test_add_persists_then_reveals_new_row(self) -> None:
+        self.view.input.setText("third")
+        QTest.keyClick(self.view.input, Qt.Key.Key_Return)
+
+        items = self.store.items()
+        self.assertEqual([item.text for item in items], ["first", "second", "third"])
+        self.assertEqual(
+            [item.text for item in TodoStore(self.path).items()],
+            ["first", "second", "third"],
+        )
+        new_row = self.view._rows_by_id[items[-1].id]
+        self.assertTrue(self.view.row_animation_active)
+        self.assertLess(new_row.visual_opacity(), 1.0)
+
+        QTest.qWait(40)
+        self.assertGreater(new_row.visual_opacity(), 0.0)
+        self.assertLess(new_row.visual_opacity(), 1.0)
+        self.assertLess(new_row.height(), 40)
+
+        self.view.finish_animations()
+        self.assertFalse(self.view.row_animation_active)
+        self.assertEqual(self.view._rows_by_id[items[-1].id].height(), 40)
+        self.assertEqual(
+            self.view._rows_by_id[items[-1].id].visual_opacity(),
+            1.0,
+        )
+
+    def test_delete_persists_then_fades_and_collapses(self) -> None:
+        row = self.view._rows_by_id[self.first.id]
+        row.set_delete_hovered(True)
+        QTest.mouseClick(row.delete_button, Qt.MouseButton.LeftButton)
+
+        self.assertIsNone(self.store.get(self.first.id))
+        self.assertIsNone(TodoStore(self.path).get(self.first.id))
+        self.assertTrue(self.view.undo)
+        self.assertTrue(self.view.history.can_undo)
+        self.assertTrue(self.view.row_animation_active)
+
+        QTest.qWait(40)
+        self.assertLess(row.visual_opacity(), 1.0)
+        self.assertLess(row.height(), 40)
+
+        self.view.finish_animations()
+        self.assertFalse(self.view.row_animation_active)
+        self.assertNotIn(self.first.id, self.view._rows_by_id)
+        self.assertEqual(len(self._rows()), 1)
+
+    def test_add_interrupts_previous_reveal(self) -> None:
+        self.view.input.setText("third")
+        QTest.keyClick(self.view.input, Qt.Key.Key_Return)
+        QTest.qWait(20)
+        self.view.input.setText("fourth")
+        QTest.keyClick(self.view.input, Qt.Key.Key_Return)
+        QTest.qWait(20)
+
+        self.assertEqual(
+            [item.text for item in self.store.items()],
+            ["first", "second", "third", "fourth"],
+        )
+        self.assertEqual(len(self._rows()), 4)
+        self.view.finish_animations()
+        self.assertEqual(
+            [row.height() for row in self._rows()],
+            [40, 40, 40, 40],
+        )
+
+    def test_delete_undo_interrupts_and_restores(self) -> None:
+        row = self.view._rows_by_id[self.first.id]
+        row.set_delete_hovered(True)
+        QTest.mouseClick(row.delete_button, Qt.MouseButton.LeftButton)
+        QTest.qWait(30)
+        self.assertTrue(self.view.row_animation_active)
+
+        self.assertTrue(self.view.undo())
+        self.assertIsNotNone(self.store.get(self.first.id))
+        self.assertFalse(self.view.row_animation_active)
+        self.assertIn(self.first.id, self.view._rows_by_id)
+
     def test_uncomplete_is_immediate_without_collapse(self) -> None:
         self.store.set_completed(self.first.id, True)
         self.view.refresh()
