@@ -149,6 +149,7 @@ class TodoView(QWidget):
         for item in items:
             row = TodoRow(item)
             row.toggle_requested.connect(self._toggle_item)
+            row.delete_requested.connect(self._delete_item)
             self._list_layout.addWidget(row)
             self._rows_by_id[item.id] = row
         self._list_layout.addStretch(1)
@@ -159,6 +160,10 @@ class TodoView(QWidget):
 
     def _toggle_item(self, item_id: str) -> None:
         self._store.toggle_completed(item_id)
+        self.refresh()
+
+    def _delete_item(self, item_id: str) -> None:
+        self._store.delete(item_id)
         self.refresh()
 
     def add_current_text(self) -> None:
