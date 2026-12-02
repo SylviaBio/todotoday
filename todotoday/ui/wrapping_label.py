@@ -1,0 +1,105 @@
+"""会按可用宽度换行的纯文本控件。"""
+
+from __future__ import annotations
+
+import math
+
+from PySide6.QtCore import QEvent, QPointF, QSize
+from PySide6.QtGui import (
+    QFontMetrics,
+    QPainter,
+    QPalette,
+    QTextLayout,
+    QTextOption,
+)
+from PySide6.QtWidgets import QSizePolicy, QWidget
+
+
+class WrappingLabel(QWidget):
+    """用 QTextLayout 绘制文本，长单词/无空格长串也能断行。
+
+    没有使用 QLabel：QLabel 的 WordWrap 对无空格长串的行为不可靠，
+    QTextOption.WrapAtWordBoundaryOrAnywhere 可以保证内容不会横向溢出。
+    """
+
+    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._text = text
+        policy = QSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Minimum,
+        )
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+        self.setMinimumWidth(0)
+        self.setAccessibleName(text)
+
+    def text(self) -> str:
+        return self._text
+
+    def setText(self, text: str) -> None:
+        if text == self._text:
+            return
+        self._text = text
+        self.setAccessibleName(text)
+        self.updateGeometry()
+        self.update()
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, width: int) -> int:
+        margins = self.contentsMargins()
+        available = width - margins.left() - margins.right()
+        if available <= 0:
+            available = 1
+        return self._text_height(available) + margins.top() + margins.bottom()
+
+    def sizeHint(self) -> QSize:
+        return QSize(200, self.heightForWidth(200))
+
+    def minimumSizeHint(self) -> QSize:
+        margins = self.contentsMargins()
+        line_height = QFontMetrics(self.font()).height()
+        return QSize(0, line_height + margins.top() + margins.bottom())
+
+    def paintEvent(self, event: QEvent) -> None:  # noqa: ANN001 - Qt 事件
+        if not self._text:
+            return
+        margins = self.contentsMargins()
+        available = max(1, self.width() - margins.left() - margins.right())
+        layout = self._build_layout(available)
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(QPalette.ColorRole.WindowText))
+        layout.draw(painter, QPointF(margins.left(), margins.top()))
+
+    def changeEvent(self, event: QEvent) -> None:
+        if event.type() == QEvent.Type.FontChange:
+            self.updateGeometry()
+            self.update()
+        super().changeEvent(event)
+
+    def _build_layout(self, width: int) -> QTextLayout:
+        layout = QTextLayout(self._text, self.font())
+        option = QTextOption()
+        option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        layout.setTextOption(option)
+        layout.beginLayout()
+        y = 0.0
+        while True:
+            line = layout.createLine()
+            if not line.isValid():
+                break
+            line.setLineWidth(width)
+            line.setPosition(QPointF(0.0, y))
+            y += line.height()
+        layout.endLayout()
+        return layout
+
+    def _text_height(self, width: int) -> int:
+        if not self._text:
+            return QFontMetrics(self.font()).height()
+        layout = self._build_layout(width)
+        return math.ceil(
+            sum(layout.lineAt(index).height() for index in range(layout.lineCount()))
+        )
