@@ -24,6 +24,7 @@ from PySide6.QtGui import (
     QKeyEvent,
 )
 from PySide6.QtWidgets import (
+    QApplication,
     QFrame,
     QScrollArea,
     QSizePolicy,
@@ -361,6 +362,7 @@ class TodoView(QWidget):
         if self._row_animation is not None:
             self._stop_row_animation()
             self.refresh()
+            QApplication.processEvents()
 
     def _stop_row_animation(self) -> None:
         animation = self._row_animation
@@ -454,6 +456,32 @@ class TodoView(QWidget):
         if row is not None:
             self._start_row_reveal(row, theme.COMPLETE_REVEAL_MS)
 
+    def _start_row_removal(self, row: TodoRow) -> None:
+        natural_height = max(1, row.height())
+        row.setFixedHeight(natural_height)
+        animation = QVariantAnimation()
+        animation.setStartValue(1.0)
+        animation.setEndValue(0.0)
+        animation.setDuration(theme.DELETE_ROW_MS)
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        animation.valueChanged.connect(
+            lambda value: self._update_row_removal(
+                row,
+                natural_height,
+                float(value),
+            )
+        )
+        self._start_row_animation(animation, self.refresh)
+
+    @staticmethod
+    def _update_row_removal(
+        row: TodoRow,
+        natural_height: int,
+        progress: float,
+    ) -> None:
+        row.set_visual_opacity(progress)
+        row.setFixedHeight(max(0, round(natural_height * progress)))
+
     def _start_row_reveal(self, row: TodoRow, duration: int) -> None:
         self._list_layout.activate()
         self._list_content.adjustSize()
@@ -521,12 +549,17 @@ class TodoView(QWidget):
         self._settle_animations()
         self._hide_clear_notice()
         self._commit_active_edit()
+        row = self._rows_by_id.get(item_id)
         before = self._store.snapshot()
         try:
             self._store.delete(item_id)
         except (KeyError, OSError, ValueError):
             return
         self._history.record(before)
+        if self._animations_enabled and row is not None:
+            self._start_row_removal(row)
+            self._release_input_focus()
+            return
         self.refresh()
         self._release_input_focus()
 
@@ -648,6 +681,10 @@ class TodoView(QWidget):
         self._new_item_id = item.id
         self.refresh()
         self._input.setFocus()
+        if self._animations_enabled:
+            row = self._rows_by_id.get(item.id)
+            if row is not None:
+                self._start_row_reveal(row, theme.ADD_ROW_MS)
         QTimer.singleShot(0, self._scroll_to_new_item)
 
     def clear_all(self) -> None:
