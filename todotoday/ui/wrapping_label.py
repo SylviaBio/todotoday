@@ -6,6 +6,8 @@ import math
 
 from PySide6.QtCore import QEvent, QPointF, QSize
 from PySide6.QtGui import (
+    QColor,
+    QFont,
     QFontMetrics,
     QPainter,
     QPalette,
@@ -25,6 +27,7 @@ class WrappingLabel(QWidget):
     def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._text = _normalize_newlines(text)
+        self._completed = False
         policy = QSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Minimum,
@@ -36,6 +39,17 @@ class WrappingLabel(QWidget):
 
     def text(self) -> str:
         return self._text
+
+    def is_completed(self) -> bool:
+        return self._completed
+
+    def set_completed(self, completed: bool) -> None:
+        completed = bool(completed)
+        if completed == self._completed:
+            return
+        self._completed = completed
+        self.updateGeometry()
+        self.update()
 
     def setText(self, text: str) -> None:
         normalized = _normalize_newlines(text)
@@ -71,7 +85,10 @@ class WrappingLabel(QWidget):
         available = max(1, self.width() - margins.left() - margins.right())
         layout = self._build_layout(available)
         painter = QPainter(self)
-        painter.setPen(self.palette().color(QPalette.ColorRole.WindowText))
+        if self._completed:
+            painter.setPen(QColor(100, 90, 70, 130))
+        else:
+            painter.setPen(self.palette().color(QPalette.ColorRole.WindowText))
         layout.draw(painter, QPointF(margins.left(), margins.top()))
 
     def changeEvent(self, event: QEvent) -> None:
@@ -84,8 +101,13 @@ class WrappingLabel(QWidget):
         # QTextLayout 不把普通 \n 当作换行；U+2028 才是它识别的行分隔符。
         return self._text.replace("\n", "\u2028")
 
+    def _display_font(self) -> QFont:
+        font = QFont(self.font())
+        font.setStrikeOut(self._completed)
+        return font
+
     def _build_layout(self, width: int) -> QTextLayout:
-        layout = QTextLayout(self._display_text(), self.font())
+        layout = QTextLayout(self._display_text(), self._display_font())
         option = QTextOption()
         option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
         layout.setTextOption(option)
