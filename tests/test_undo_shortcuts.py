@@ -275,6 +275,27 @@ class UndoRedoShortcutsTest(unittest.TestCase):
         self._redo_with_y(self.window)
         self.assertEqual(self.store.items(), [])
 
+    def test_clear_notice_timeout_keeps_list_undo_shortcut(self) -> None:
+        self._add("one")
+        QTest.mouseClick(
+            self.view.clear_button, Qt.MouseButton.LeftButton
+        )
+        QTest.qWait(20)
+        notice = self.view.clear_notice
+        self.assertTrue(notice.isVisible())
+
+        self.view._clear_notice_timer.setInterval(0)
+        self.view._clear_notice_timer.start()
+        QTest.qWait(20)
+        self.assertFalse(notice.isVisible())
+        self.assertTrue(self.view.history.can_undo)
+
+        self._undo(self.window)
+        self.assertEqual(
+            [item.text for item in self.store.items()],
+            ["one"],
+        )
+
     def test_empty_stacks_do_nothing_and_do_not_write(self) -> None:
         self.assertFalse(self.path.exists())
         self._undo()
