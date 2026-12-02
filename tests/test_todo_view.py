@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest import mock
 
@@ -17,6 +18,7 @@ from todotoday.ui.empty_state import EmptyStateWidget
 from todotoday.ui.floating_window import FloatingWindow
 from todotoday.ui.todo_row import TodoEdit, TodoRow
 from todotoday.ui.todo_view import TodoView
+from todotoday.ui.top_bar import format_date
 from todotoday.ui.wrapping_label import WrappingLabel
 
 _APP = QApplication.instance() or QApplication([])
@@ -106,6 +108,25 @@ class TodoViewTest(unittest.TestCase):
         self.assertGreaterEqual(self.empty.height(), self.pages.height() - 2)
         self.assertGreater(self.input.height(), 0)
         self.assertLessEqual(self.input.geometry().bottom(), self.view.height())
+
+    def test_header_shows_date_and_uses_designed_gaps(self) -> None:
+        top_bar = self.view.top_bar
+        self.assertEqual(top_bar.height(), theme.HEADER_HEIGHT)
+        self.assertEqual(
+            top_bar.date_label.text(),
+            format_date(date.today()),
+        )
+        self.assertEqual(
+            self.pages.geometry().top()
+            - (top_bar.geometry().top() + top_bar.height()),
+            theme.HEADER_LIST_GAP,
+        )
+        self.assertEqual(
+            self.input.geometry().top()
+            - (self.pages.geometry().top() + self.pages.height()),
+            theme.LIST_INPUT_GAP,
+        )
+        self.assertEqual(top_bar.geometry().left(), self.input.geometry().left())
 
     def test_minimum_size_keeps_list_and_input_visible(self) -> None:
         self.view.resize(280, 280)
@@ -483,7 +504,10 @@ class TodoViewTest(unittest.TestCase):
         self.assertTrue(button.isVisible())
         self.assertTrue(button.isEnabled())
         self.assertGreater(button.height(), 0)
-        self.assertLessEqual(button.geometry().right(), self.view.width())
+        button_right = button.mapTo(
+            self.view, QPoint(button.width(), 0)
+        ).x()
+        self.assertLessEqual(button_right, self.view.width())
         self.assertGreater(self.pages.height(), 50)
         self.assertLess(button.geometry().bottom(), self.pages.geometry().top())
         self.assertLessEqual(
@@ -595,6 +619,12 @@ class TodoViewTest(unittest.TestCase):
             view,
             lambda current: current.findChild(EmptyStateWidget),
         )
+
+    def test_header_blank_area_press_moves_window(self) -> None:
+        store = TodoStore(Path(self._tmp.name) / "drag-header.json")
+        view = TodoView(store)
+        view.resize(320, 420)
+        self._drag_view(view, lambda current: current.top_bar)
 
     def test_blank_list_area_press_moves_window(self) -> None:
         store = TodoStore(Path(self._tmp.name) / "drag-row.json")
