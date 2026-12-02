@@ -14,12 +14,8 @@ from todotoday.ui.todo_view import TodoView
 from todotoday.ui.undo_shortcuts import UndoRedoShortcuts
 
 INITIAL_SIZE = QSize(320, 420)
-# M3：240x200 可容纳底部输入框和列表区。
-MINIMUM_SIZE = QSize(240, 200)
-
-# M1 占位色，M6 设计规范统一替换。
-M1_BACKGROUND = "#FFF8E1"
-M1_BORDER = "#E6D9B8"
+# M6：最小尺寸需容纳顶部栏、四行输入框和仍可见的列表区。
+MINIMUM_SIZE = QSize(280, 280)
 
 
 def create_main_window(store: TodoStore | None = None) -> FloatingWindow:
@@ -30,10 +26,6 @@ def create_main_window(store: TodoStore | None = None) -> FloatingWindow:
     window.setWindowTitle("TodoToday")
     window.resize(INITIAL_SIZE)
     window.setMinimumSize(MINIMUM_SIZE)
-    window.setStyleSheet(
-        f"#floatingWindow {{ background-color: {M1_BACKGROUND}; "
-        f"border: 1px solid {M1_BORDER}; }}"
-    )
     window.set_content_widget(TodoView(store))
     _center_on_primary_screen(window)
     return window

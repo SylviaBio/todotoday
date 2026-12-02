@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from todotoday.data import TodoStore
+from todotoday.ui import theme
 from todotoday.ui.empty_state import EmptyStateWidget
 from todotoday.ui.multiline_edit import AutoGrowingTextEdit
 from todotoday.ui.todo_row import TodoRow
@@ -200,7 +201,7 @@ class TodoView(QWidget):
         toolbar.addWidget(self._clear_button)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(*theme.TODO_VIEW_MARGINS)
         layout.setSpacing(6)
         layout.addLayout(toolbar)
         layout.addWidget(self._pages, 1)

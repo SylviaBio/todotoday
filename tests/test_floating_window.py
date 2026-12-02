@@ -9,6 +9,7 @@ from PySide6.QtGui import QMouseEvent, QShortcut
 from PySide6.QtWidgets import QApplication, QWidget
 
 from todotoday.app import install_shortcuts
+from todotoday.ui import theme
 from todotoday.ui.floating_window import FloatingWindow
 
 
@@ -75,7 +76,7 @@ class FloatingWindowTest(unittest.TestCase):
     def setUp(self) -> None:
         self.window = _ManualMoveWindow()
         self.window.resize(320, 420)
-        self.window.setMinimumSize(240, 200)
+        self.window.setMinimumSize(280, 280)
         self.window.move(100, 100)
         self.window.show()
         QApplication.processEvents()
@@ -90,7 +91,48 @@ class FloatingWindowTest(unittest.TestCase):
         self.assertTrue(flags & Qt.WindowType.FramelessWindowHint)
         self.assertTrue(flags & Qt.WindowType.WindowStaysOnTopHint)
         self.assertEqual(self.window.size(), QSize(320, 420))
-        self.assertEqual(self.window.minimumSize(), QSize(240, 200))
+        self.assertEqual(self.window.minimumSize(), QSize(280, 280))
+        self.assertEqual(
+            flags & Qt.WindowType.WindowType_Mask,
+            Qt.WindowType.Window,
+        )
+        self.assertTrue(
+            self.window.testAttribute(
+                Qt.WidgetAttribute.WA_TranslucentBackground
+            )
+        )
+
+    def test_gradient_keeps_fixed_top_band_and_stops(self) -> None:
+        stops = self.window._background_gradient().stops()
+        self.assertAlmostEqual(stops[0][0], 0.0)
+        self.assertAlmostEqual(stops[1][0], 120 / 420)
+        self.assertAlmostEqual(stops[2][0], 0.60)
+        self.assertAlmostEqual(stops[3][0], 1.0)
+        self.assertEqual(
+            [color.name() for _, color in stops],
+            [
+                theme.WINDOW_GRADIENT_TOP.name(),
+                theme.WINDOW_GRADIENT_TOP_FIXED.name(),
+                theme.WINDOW_GRADIENT_MIDDLE.name(),
+                theme.WINDOW_GRADIENT_BOTTOM.name(),
+            ],
+        )
+
+        short_stops = FloatingWindow._gradient_stops(200)
+        self.assertAlmostEqual(short_stops[1][0], 0.59)
+
+    def test_round_corners_are_transparent_and_border_is_visible(self) -> None:
+        image = self.window.grab().toImage()
+        self.assertEqual(image.pixelColor(0, 0).alpha(), 0)
+        self.assertEqual(image.pixelColor(1, 1).alpha(), 0)
+        self.assertEqual(
+            image.pixelColor(self.window.width() // 2, 0).name(),
+            theme.WINDOW_BORDER.name(),
+        )
+        self.assertGreater(
+            image.pixelColor(self.window.width() // 2, 1).alpha(),
+            0,
+        )
 
     def test_edge_hit_regions(self) -> None:
         width, height = self.window.width(), self.window.height()
@@ -112,9 +154,9 @@ class FloatingWindowTest(unittest.TestCase):
             start,
             QPoint(1000, 1000),
             Qt.Edge.LeftEdge | Qt.Edge.TopEdge,
-            QSize(240, 200),
+            QSize(280, 280),
         )
-        self.assertEqual(result, QRect(180, 320, 240, 200))
+        self.assertEqual(result, QRect(140, 240, 280, 280))
 
     def test_manual_resize_bottom_right(self) -> None:
         start = self.window.geometry()
@@ -139,22 +181,22 @@ class FloatingWindowTest(unittest.TestCase):
         _move(self.window, press_global - QPoint(1000, 1000))
         _release(self.window, press_global - QPoint(1000, 1000))
         QApplication.processEvents()
-        self.assertEqual(self.window.size(), QSize(240, 200))
+        self.assertEqual(self.window.size(), QSize(280, 280))
         self.assertEqual(self.window.geometry().topLeft(), start.topLeft())
 
     def test_manual_resize_left_top_moves_origin(self) -> None:
         start = self.window.geometry()
         press_global = self.window.mapToGlobal(QPoint(0, 0))
         _press(self.window, press_global)
-        _move(self.window, press_global + QPoint(50, 40))
-        _release(self.window, press_global + QPoint(50, 40))
+        _move(self.window, press_global + QPoint(40, 40))
+        _release(self.window, press_global + QPoint(40, 40))
         QApplication.processEvents()
         self.assertEqual(
             self.window.geometry(),
             QRect(
-                start.x() + 50,
+                start.x() + 40,
                 start.y() + 40,
-                start.width() - 50,
+                start.width() - 40,
                 start.height() - 40,
             ),
         )

@@ -18,6 +18,7 @@ from todotoday.app import (
     install_shortcuts,
 )
 from todotoday.data import TodoStore
+from todotoday.ui import theme
 from todotoday.ui.floating_window import FloatingWindow
 from todotoday.ui.todo_view import TodoView
 
@@ -73,8 +74,30 @@ class AppIntegrationTest(unittest.TestCase):
         }
         self.assertEqual(keys, {"Ctrl+Q"})
 
+    def test_content_margins_add_up_to_design_padding(self) -> None:
+        view = self.window.content_widget()
+        margins = view.layout().contentsMargins()
+        self.assertEqual(
+            (
+                margins.left(),
+                margins.top(),
+                margins.right(),
+                margins.bottom(),
+            ),
+            theme.TODO_VIEW_MARGINS,
+        )
+        self.assertEqual(
+            (
+                self.window.CONTENT_MARGIN + margins.left(),
+                self.window.CONTENT_MARGIN + margins.top(),
+                self.window.CONTENT_MARGIN + margins.right(),
+                self.window.CONTENT_MARGIN + margins.bottom(),
+            ),
+            (20, 20, 20, 18),
+        )
+
     def test_minimum_window_keeps_list_and_input_visible(self) -> None:
-        self.window.resize(240, 200)
+        self.window.resize(280, 280)
         self.window.show()
         QApplication.processEvents()
         view = self.window.content_widget()
@@ -86,7 +109,7 @@ class AppIntegrationTest(unittest.TestCase):
         self.assertLess(pages.geometry().bottom(), input_line.geometry().top())
 
     def test_minimum_window_with_max_input_keeps_list_visible(self) -> None:
-        self.window.resize(240, 200)
+        self.window.resize(280, 280)
         self.window.show()
         QApplication.processEvents()
         view = self.window.content_widget()

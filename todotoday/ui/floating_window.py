@@ -2,9 +2,19 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QLinearGradient,
+    QMouseEvent,
+    QPainter,
+    QPainterPath,
+    QPen,
+)
 from PySide6.QtWidgets import QVBoxLayout, QWidget
+
+from todotoday.ui import theme
 
 
 class FloatingWindow(QWidget):
@@ -36,7 +46,7 @@ class FloatingWindow(QWidget):
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
         )
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setMouseTracking(True)
         self.setObjectName("floatingWindow")
 
@@ -77,6 +87,51 @@ class FloatingWindow(QWidget):
 
     def content_widget(self) -> QWidget | None:
         return self._content
+
+    # ---- 背景绘制 -------------------------------------------------
+
+    @staticmethod
+    def _gradient_stops(height: int) -> list[tuple[float, QColor]]:
+        """返回随窗口高度换算的渐变色标。"""
+        safe_height = max(1, height)
+        fixed_stop = min(
+            theme.WINDOW_GRADIENT_TOP_HEIGHT / safe_height,
+            theme.WINDOW_GRADIENT_TOP_MAX,
+        )
+        return [
+            (0.0, theme.WINDOW_GRADIENT_TOP),
+            (fixed_stop, theme.WINDOW_GRADIENT_TOP_FIXED),
+            (theme.WINDOW_GRADIENT_MIDDLE_STOP, theme.WINDOW_GRADIENT_MIDDLE),
+            (1.0, theme.WINDOW_GRADIENT_BOTTOM),
+        ]
+
+    def _background_gradient(self) -> QLinearGradient:
+        gradient = QLinearGradient(0.0, 0.0, 0.0, float(self.height()))
+        for position, color in self._gradient_stops(self.height()):
+            gradient.setColorAt(position, color)
+        return gradient
+
+    def paintEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        radius = theme.WINDOW_RADIUS
+        fill_path = QPainterPath()
+        fill_path.addRoundedRect(QRectF(self.rect()), radius, radius)
+        painter.fillPath(fill_path, QBrush(self._background_gradient()))
+
+        inset = theme.WINDOW_BORDER_WIDTH / 2.0
+        border_path = QPainterPath()
+        border_path.addRoundedRect(
+            QRectF(self.rect()).adjusted(inset, inset, -inset, -inset),
+            radius - inset,
+            radius - inset,
+        )
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(
+            QPen(theme.WINDOW_BORDER, theme.WINDOW_BORDER_WIDTH)
+        )
+        painter.drawPath(border_path)
 
     # ---- 移动 -----------------------------------------------------
 
