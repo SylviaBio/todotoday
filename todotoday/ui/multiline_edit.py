@@ -10,6 +10,7 @@ from PySide6.QtGui import (
     QFontMetrics,
     QInputMethodEvent,
     QKeyEvent,
+    QMouseEvent,
     QResizeEvent,
     QTextCursor,
     QTextLayout,
@@ -45,6 +46,7 @@ class AutoGrowingTextEdit(QPlainTextEdit):
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.document().setDocumentMargin(0)
+        self.document().clearUndoRedoStacks()
         self.setSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Fixed,
@@ -53,8 +55,8 @@ class AutoGrowingTextEdit(QPlainTextEdit):
 
         self._height_pending = False
         self._adjusting_height = False
-        self._undo_group_cursor: QTextCursor | None = None
         self._undo_group_kind: str | None = None
+        self._undo_group_pos: int | None = None
         self.textChanged.connect(self._schedule_height_update)
         self._apply_height()
 
@@ -92,10 +94,23 @@ class AutoGrowingTextEdit(QPlainTextEdit):
             return
 
         text = event.text()
-        self._begin_or_continue_undo_group(text)
-        super().keyPressEvent(event)
-        if len(text) > 1 or _text_kind(text) == "symbol":
+        cursor = self.textCursor()
+        if self._should_join_previous(text):
+            cursor.joinPreviousEditBlock()
+        else:
+            cursor.beginEditBlock()
+        try:
+            super().keyPressEvent(event)
+        finally:
+            cursor.endEditBlock()
+
+        kind = _text_kind(text)
+        if len(text) > 1 or kind == "symbol":
             self.finish_undo_group()
+        else:
+            if kind != "punct" or self._undo_group_kind is None:
+                self._undo_group_kind = kind
+            self._undo_group_pos = self.textCursor().position()
 
     def inputMethodEvent(self, event: QInputMethodEvent) -> None:
         preedit = event.preeditString()
@@ -108,8 +123,13 @@ class AutoGrowingTextEdit(QPlainTextEdit):
                 super().inputMethodEvent(event)
             finally:
                 cursor.endEditBlock()
+            self.finish_undo_group()
             return
         super().inputMethodEvent(event)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        self.finish_undo_group()
+        super().mousePressEvent(event)
 
     def focusOutEvent(self, event: QFocusEvent) -> None:
         self.finish_undo_group()
@@ -124,12 +144,9 @@ class AutoGrowingTextEdit(QPlainTextEdit):
         super().redo()
 
     def finish_undo_group(self) -> None:
-        """结束当前按词分组的编辑块，让撤销栈立即得到一步。"""
-        cursor = self._undo_group_cursor
-        self._undo_group_cursor = None
+        """结束当前按词分组，下一次输入重新建立 edit block。"""
         self._undo_group_kind = None
-        if cursor is not None:
-            cursor.endEditBlock()
+        self._undo_group_pos = None
 
     def _is_plain_text_input(self, event: QKeyEvent) -> bool:
         if event.modifiers() & (
@@ -150,35 +167,30 @@ class AutoGrowingTextEdit(QPlainTextEdit):
         text = event.text()
         return bool(text) and any(ord(char) >= 32 for char in text)
 
-    def _begin_or_continue_undo_group(self, text: str) -> None:
-        # 连续单词/数字合并为一步；空格附着到后一个词，标点留在当前词内。
+    def _should_join_previous(self, text: str) -> bool:
+        # 每次按键都立刻关闭 edit block；同一 token 才并入上一步。
+        if self._undo_group_kind is None or self._undo_group_pos is None:
+            return False
         kind = _text_kind(text)
-        if self._undo_group_cursor is not None:
-            if kind == "space" and self._undo_group_kind in (
-                "word",
-                "digit",
-            ):
-                self.finish_undo_group()
-            elif self._undo_group_kind == "space" and kind in (
-                "word",
-                "digit",
-            ):
-                self._undo_group_kind = kind
-                return
-            elif self._undo_group_kind in ("word", "digit") and kind in (
-                "word",
-                "digit",
-            ):
-                if kind != self._undo_group_kind:
-                    self.finish_undo_group()
-            elif self._undo_group_kind == "space" and kind == "space":
-                return
+        if len(text) > 1 or kind == "symbol":
+            return False
 
-        if self._undo_group_cursor is None:
-            cursor = self.textCursor()
-            cursor.beginEditBlock()
-            self._undo_group_cursor = cursor
-            self._undo_group_kind = kind
+        cursor = self.textCursor()
+        if (
+            cursor.hasSelection()
+            or not self.document().isUndoAvailable()
+            or cursor.position() != self._undo_group_pos
+        ):
+            return False
+
+        current = self._undo_group_kind
+        if current == "punct" or kind == "punct":
+            return True
+        if current == "space":
+            return kind in ("word", "digit", "space")
+        if current in ("word", "digit") and kind in ("word", "digit"):
+            return kind == current
+        return False
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)

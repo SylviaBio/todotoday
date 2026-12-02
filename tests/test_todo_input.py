@@ -139,6 +139,37 @@ class TodoInputTest(unittest.TestCase):
             "write my paper. and check it",
         )
 
+    def test_new_input_has_no_initial_undo_history(self) -> None:
+        self.assertFalse(self.input.document().isUndoAvailable())
+        self.assertEqual(self.input.document().availableUndoSteps(), 0)
+
+    def test_each_character_updates_text_and_word_undo_merges(self) -> None:
+        changes: list[str] = []
+        self.input.textChanged.connect(
+            lambda: changes.append(self.input.toPlainText())
+        )
+
+        for typed in ("abc", "123"):
+            with self.subTest(typed=typed):
+                self.input.clear()
+                self.input.setFocus()
+                QApplication.processEvents()
+                changes.clear()
+                expected = ""
+                for char in typed:
+                    expected += char
+                    QTest.keyClicks(self.input, char)
+                    QApplication.processEvents()
+                    self.assertEqual(self.input.toPlainText(), expected)
+                    self.assertEqual(changes[-1], expected)
+                    self.assertEqual(
+                        self.input.document().availableUndoSteps(),
+                        1,
+                    )
+
+                self.input.undo()
+                self.assertEqual(self.input.text(), "")
+
     def test_undo_keeps_contractions_and_decimals_together(self) -> None:
         self.input.setFocus()
         QApplication.processEvents()
