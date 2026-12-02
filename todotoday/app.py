@@ -1,4 +1,4 @@
-"""组装根：创建应用、主窗口与 M1 临时快捷键。"""
+"""组装根：创建应用、主窗口、数据仓库和快捷键。"""
 
 from __future__ import annotations
 
@@ -8,10 +8,12 @@ from PySide6.QtCore import QSize
 from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication
 
+from todotoday.data import TodoStore, default_data_path
 from todotoday.ui.floating_window import FloatingWindow
+from todotoday.ui.todo_view import TodoView
 
 INITIAL_SIZE = QSize(320, 420)
-# TODO(M3): 复核 240x200 能否容纳输入框和几行条目。
+# M3：240x200 可容纳底部输入框和列表区。
 MINIMUM_SIZE = QSize(240, 200)
 
 # M1 占位色，M6 设计规范统一替换。
@@ -19,7 +21,10 @@ M1_BACKGROUND = "#FFF8E1"
 M1_BORDER = "#E6D9B8"
 
 
-def create_main_window() -> FloatingWindow:
+def create_main_window(store: TodoStore | None = None) -> FloatingWindow:
+    if store is None:
+        store = TodoStore(default_data_path())
+
     window = FloatingWindow()
     window.setWindowTitle("TodoToday")
     window.resize(INITIAL_SIZE)
@@ -28,18 +33,16 @@ def create_main_window() -> FloatingWindow:
         f"#floatingWindow {{ background-color: {M1_BACKGROUND}; "
         f"border: 1px solid {M1_BORDER}; }}"
     )
+    window.set_content_widget(TodoView(store))
     _center_on_primary_screen(window)
     return window
 
 
 def install_shortcuts(app: QApplication, window: FloatingWindow) -> None:
     # 显式 Ctrl+Q：Qt 在 macOS 上映射为 Cmd+Q，Windows/Linux 上为 Ctrl+Q。
+    # Esc 不再退出应用；输入框内由 TodoInput 自行清空并失焦。
     quit_shortcut = QShortcut(QKeySequence("Ctrl+Q"), window)
     quit_shortcut.activated.connect(app.quit)
-
-    # M1 临时行为：Esc 直接退出。M3 有输入框后改为先结束编辑/取消，再决定是否退出。
-    esc_shortcut = QShortcut(QKeySequence("Esc"), window)
-    esc_shortcut.activated.connect(app.quit)
 
 
 def main(argv: list[str] | None = None) -> int:

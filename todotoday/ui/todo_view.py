@@ -138,15 +138,21 @@ class TodoView(QWidget):
             "QScrollArea { background: transparent; border: none; }"
         )
         self._scroll_area.viewport().setAutoFillBackground(False)
+        self._scroll_area.viewport().setStyleSheet("background: transparent;")
 
         self._list_content = QWidget()
         self._list_content.setObjectName("todoListContent")
-        self._list_content.setAutoFillBackground(False)
         self._list_layout = QVBoxLayout(self._list_content)
         self._list_layout.setContentsMargins(0, 0, 0, 0)
         self._list_layout.setSpacing(2)
         self._scroll_area.setWidget(self._list_content)
+        self._list_content.setAutoFillBackground(False)
+        self._list_content.setStyleSheet("background: transparent;")
 
+        self._pages.setAutoFillBackground(False)
+        self._pages.setStyleSheet(
+            "QStackedWidget { background: transparent; border: none; }"
+        )
         self._pages.addWidget(self._scroll_area)
         self._pages.addWidget(self._empty_state)
 
