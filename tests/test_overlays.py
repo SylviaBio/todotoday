@@ -156,9 +156,7 @@ class ClearNoticeTest(unittest.TestCase):
         self.assertEqual(notice.text_label.text(), "已清空")
         self.assertEqual(notice.text_label.font().pixelSize(), 14)
         self.assertEqual(
-            notice.text_label.palette().color(
-                notice.text_label.foregroundRole()
-            ).name(),
+            notice.text_label.color().name(),
             theme.TEXT_WHITE.name(),
         )
         self.assertEqual(notice.undo_button.text(), "撤销")

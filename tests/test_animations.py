@@ -5,7 +5,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QGraphicsOpacityEffect
 
@@ -158,13 +158,10 @@ class CompletionMotionTest(unittest.TestCase):
         self.assertLess(new_row.visual_opacity(), 1.0)
         self.assertLess(new_row.height(), 40)
 
-        self.view.finish_animations()
+        QTest.qWait(180)
         self.assertFalse(self.view.row_animation_active)
-        self.assertEqual(self.view._rows_by_id[items[-1].id].height(), 40)
-        self.assertEqual(
-            self.view._rows_by_id[items[-1].id].visual_opacity(),
-            1.0,
-        )
+        self.assertEqual(new_row.height(), 40)
+        self.assertEqual(new_row.visual_opacity(), 1.0)
 
     def test_delete_persists_then_fades_and_collapses(self) -> None:
         row = self.view._rows_by_id[self.first.id]
@@ -181,7 +178,7 @@ class CompletionMotionTest(unittest.TestCase):
         self.assertLess(row.visual_opacity(), 1.0)
         self.assertLess(row.height(), 40)
 
-        self.view.finish_animations()
+        QTest.qWait(120)
         self.assertFalse(self.view.row_animation_active)
         self.assertNotIn(self.first.id, self.view._rows_by_id)
         self.assertEqual(len(self._rows()), 1)
@@ -216,6 +213,81 @@ class CompletionMotionTest(unittest.TestCase):
         self.assertIsNotNone(self.store.get(self.first.id))
         self.assertFalse(self.view.row_animation_active)
         self.assertIn(self.first.id, self.view._rows_by_id)
+
+    def test_delete_hover_fades_without_changing_slot(self) -> None:
+        self.view._hover_timer.stop()
+        row = self.view._rows_by_id[self.first.id]
+        button = row.delete_button
+        width = button.width()
+
+        row.set_delete_hovered(True)
+        self.assertTrue(button.is_hovered())
+        QTest.qWait(50)
+        self.assertGreater(button.hover_opacity(), 0.0)
+        self.assertLess(button.hover_opacity(), 1.0)
+        QTest.qWait(90)
+        self.assertEqual(button.hover_opacity(), 1.0)
+
+        row.set_delete_hovered(False)
+        self.assertFalse(button.is_hovered())
+        QTest.qWait(30)
+        self.assertGreater(button.hover_opacity(), 0.0)
+        self.assertLess(button.hover_opacity(), 1.0)
+        QTest.qWait(90)
+        self.assertEqual(button.hover_opacity(), 0.0)
+        self.assertEqual(button.width(), width)
+        self.assertEqual(width, 24)
+
+    def test_tooltip_fades_in_and_out(self) -> None:
+        self.view._clear_tip_timer.setInterval(0)
+        QApplication.sendEvent(
+            self.view.clear_button,
+            QEvent(QEvent.Type.Enter),
+        )
+        QTest.qWait(30)
+        tip = self.view.clear_tooltip
+        self.assertTrue(tip.isVisible())
+        self.assertGreater(tip.opacity(), 0.0)
+        self.assertLess(tip.opacity(), 1.0)
+
+        QTest.qWait(130)
+        self.assertEqual(tip.opacity(), 1.0)
+        QApplication.sendEvent(
+            self.view.clear_button,
+            QEvent(QEvent.Type.Leave),
+        )
+        QTest.qWait(30)
+        self.assertTrue(tip.isVisible())
+        self.assertGreater(tip.opacity(), 0.0)
+        self.assertLess(tip.opacity(), 1.0)
+        QTest.qWait(100)
+        self.assertFalse(tip.isVisible())
+        self.assertEqual(tip.opacity(), 0.0)
+
+    def test_clear_notice_fades_in_and_out_with_history_intact(self) -> None:
+        expected = self.store.items()
+        self.view.clear_all()
+        notice = self.view.clear_notice
+        self.assertTrue(notice.isVisible())
+        QTest.qWait(30)
+        self.assertGreater(notice.opacity(), 0.0)
+        self.assertLess(notice.opacity(), 1.0)
+        self.assertEqual(notice.text_label.opacity(), notice.opacity())
+        self.assertEqual(notice.undo_button.opacity(), notice.opacity())
+
+        QTest.qWait(120)
+        self.assertEqual(notice.opacity(), 1.0)
+        self.view._hide_clear_notice()
+        QTest.qWait(30)
+        self.assertTrue(notice.isVisible())
+        self.assertGreater(notice.opacity(), 0.0)
+        self.assertLess(notice.opacity(), 1.0)
+        QTest.qWait(100)
+        self.assertFalse(notice.isVisible())
+        self.assertTrue(self.view.history.can_undo)
+
+        self.assertTrue(self.view.undo())
+        self.assertEqual(self.store.items(), expected)
 
     def test_uncomplete_is_immediate_without_collapse(self) -> None:
         self.store.set_completed(self.first.id, True)

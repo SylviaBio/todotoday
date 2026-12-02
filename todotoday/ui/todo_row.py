@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, QSize, Qt, Signal
+from PySide6.QtCore import (
+    QEasingCurve,
+    QRectF,
+    QSize,
+    Qt,
+    QVariantAnimation,
+    Signal,
+)
 from PySide6.QtGui import (
     QFocusEvent,
     QKeyEvent,
@@ -151,7 +158,12 @@ class DeleteButton(QAbstractButton):
 
     SIZE = theme.DELETE_SIZE
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        animations_enabled: bool = True,
+    ) -> None:
         super().__init__(parent)
         self.setObjectName("deleteButton")
         self.setFixedSize(self.SIZE, self.SIZE)
@@ -160,7 +172,15 @@ class DeleteButton(QAbstractButton):
         self.setAccessibleName("删除待办")
         self._hovered = False
         self._visual_opacity = 1.0
+        self._hover_opacity = 0.0
+        self._animations_enabled = bool(animations_enabled)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self._hover_animation = QVariantAnimation(self)
+        self._hover_animation.setDuration(theme.HOVER_ICON_MS)
+        self._hover_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._hover_animation.valueChanged.connect(
+            lambda value: self._set_hover_opacity(float(value))
+        )
 
     def is_hovered(self) -> bool:
         return self._hovered
@@ -168,12 +188,19 @@ class DeleteButton(QAbstractButton):
     def opacity(self) -> float:
         return self._visual_opacity
 
+    def hover_opacity(self) -> float:
+        return self._hover_opacity
+
     def set_opacity(self, opacity: float) -> None:
         opacity = min(1.0, max(0.0, float(opacity)))
         if opacity == self._visual_opacity:
             return
         self._visual_opacity = opacity
         self.update()
+
+    def finish_animations(self) -> None:
+        self._hover_animation.stop()
+        self._set_hover_opacity(1.0 if self._hovered else 0.0)
 
     def set_hovered(self, hovered: bool) -> None:
         hovered = bool(hovered)
@@ -184,6 +211,23 @@ class DeleteButton(QAbstractButton):
             Qt.WidgetAttribute.WA_TransparentForMouseEvents,
             not hovered,
         )
+        self._animate_hover_opacity(1.0 if hovered else 0.0)
+
+    def _animate_hover_opacity(self, target: float) -> None:
+        if not self._animations_enabled or not self.isVisible():
+            self._hover_animation.stop()
+            self._set_hover_opacity(target)
+            return
+        self._hover_animation.stop()
+        self._hover_animation.setStartValue(self._hover_opacity)
+        self._hover_animation.setEndValue(target)
+        self._hover_animation.start()
+
+    def _set_hover_opacity(self, opacity: float) -> None:
+        opacity = min(1.0, max(0.0, float(opacity)))
+        if opacity == self._hover_opacity:
+            return
+        self._hover_opacity = opacity
         self.update()
 
     def sizeHint(self) -> QSize:
@@ -198,11 +242,12 @@ class DeleteButton(QAbstractButton):
         super().leaveEvent(event)
 
     def paintEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
-        if not self._hovered or self._visual_opacity <= 0:
+        opacity = self._visual_opacity * self._hover_opacity
+        if opacity <= 0:
             return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setOpacity(self._visual_opacity)
+        painter.setOpacity(opacity)
 
         hovered = self.underMouse()
         color = theme.ACCENT_DARK if hovered else theme.ICON_MUTED
@@ -287,12 +332,19 @@ class TodoRow(QWidget):
     edit_cancelled = Signal(str)
     height_changed = Signal()
 
-    def __init__(self, item: TodoItem, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        item: TodoItem,
+        parent: QWidget | None = None,
+        *,
+        animations_enabled: bool = True,
+    ) -> None:
         super().__init__(parent)
         self._item = item
         self._editing = False
         self._editor: TodoEdit | None = None
         self._visual_opacity = 1.0
+        self._animations_enabled = bool(animations_enabled)
         self.setObjectName("todoRow")
         self.setFont(theme.font_for(theme.FONT_SIZE_BODY))
         self.setSizePolicy(
@@ -333,7 +385,10 @@ class TodoRow(QWidget):
         )
         self._text_stack.addWidget(self._label)
 
-        self._delete_button = DeleteButton(self)
+        self._delete_button = DeleteButton(
+            self,
+            animations_enabled=self._animations_enabled,
+        )
 
         self._layout = QHBoxLayout(self)
         self._layout.setContentsMargins(
@@ -385,6 +440,9 @@ class TodoRow(QWidget):
         self._label.set_completed(True)
         self._label.set_completion_progress(0.0)
         self._delete_button.set_hovered(False)
+
+    def finish_animations(self) -> None:
+        self._delete_button.finish_animations()
 
     @property
     def label(self) -> WrappingLabel:
