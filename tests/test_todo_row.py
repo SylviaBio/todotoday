@@ -281,18 +281,13 @@ class TodoRowTest(unittest.TestCase):
         x_before = row.label.x()
 
         saved_cursor = QCursor.pos()
-        QCursor.setPos(1000, 1000)
-        QApplication.sendEvent(row, QEvent(QEvent.Type.Leave))
-        QApplication.processEvents()
         try:
+            QCursor.setPos(1000, 1000)
+            self.view._sync_delete_hover()
             self.assertFalse(button.is_hovered())
-            self.assertTrue(
-                button.testAttribute(
-                    Qt.WidgetAttribute.WA_TransparentForMouseEvents
-                )
-            )
-            QApplication.sendEvent(row, QEvent(QEvent.Type.Enter))
-            QApplication.processEvents()
+
+            QCursor.setPos(row.mapToGlobal(row.rect().center()))
+            self.view._sync_delete_hover()
             self.assertTrue(button.is_hovered())
             self.assertFalse(
                 button.testAttribute(
@@ -302,11 +297,42 @@ class TodoRowTest(unittest.TestCase):
             self.assertEqual(row.label.width(), width_before)
             self.assertEqual(row.label.x(), x_before)
 
-            QApplication.sendEvent(row, QEvent(QEvent.Type.Leave))
-            QApplication.processEvents()
+            QCursor.setPos(1000, 1000)
+            self.view._sync_delete_hover()
             self.assertFalse(button.is_hovered())
             self.assertEqual(row.label.width(), width_before)
             self.assertEqual(row.label.x(), x_before)
+        finally:
+            QCursor.setPos(saved_cursor)
+
+    def test_only_one_row_shows_delete(self) -> None:
+        first = self.store.add("first")
+        second = self.store.add("second")
+        self.view.refresh()
+        QApplication.processEvents()
+        first_row = self._row_for(first.id)
+        second_row = self._row_for(second.id)
+
+        saved_cursor = QCursor.pos()
+        try:
+            QCursor.setPos(
+                first_row.mapToGlobal(first_row.rect().center())
+            )
+            self.view._sync_delete_hover()
+            self.assertTrue(first_row.delete_button.is_hovered())
+            self.assertFalse(second_row.delete_button.is_hovered())
+
+            QCursor.setPos(
+                second_row.mapToGlobal(second_row.rect().center())
+            )
+            self.view._sync_delete_hover()
+            self.assertFalse(first_row.delete_button.is_hovered())
+            self.assertTrue(second_row.delete_button.is_hovered())
+
+            QCursor.setPos(1000, 1000)
+            self.view._sync_delete_hover()
+            self.assertFalse(first_row.delete_button.is_hovered())
+            self.assertFalse(second_row.delete_button.is_hovered())
         finally:
             QCursor.setPos(saved_cursor)
 

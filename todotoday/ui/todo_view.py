@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtGui import QCursor, QKeyEvent
 from PySide6.QtWidgets import (
     QFrame,
     QScrollArea,
@@ -117,6 +117,11 @@ class TodoView(QWidget):
         self._pages.addWidget(self._scroll_area)
         self._pages.addWidget(self._empty_state)
 
+        self._hover_timer = QTimer(self)
+        self._hover_timer.setInterval(40)
+        self._hover_timer.timeout.connect(self._sync_delete_hover)
+        self._hover_timer.start()
+
         self._input = TodoInput(self)
         self._input.returnPressed.connect(self.add_current_text)
 
@@ -127,6 +132,31 @@ class TodoView(QWidget):
         layout.addWidget(self._input, 0)
 
         self.refresh()
+
+    def showEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        super().showEvent(event)
+        self._hover_timer.start()
+        QTimer.singleShot(0, self._sync_delete_hover)
+
+    def hideEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        self._hover_timer.stop()
+        for row in self._rows_by_id.values():
+            row.set_delete_hovered(False)
+        super().hideEvent(event)
+
+    def _sync_delete_hover(self) -> None:
+        """按全局鼠标位置只点亮当前行，保证删除键不会残留或多个共存。"""
+        hovered = None
+        if self.isVisible():
+            cursor = QCursor.pos()
+            for row in self._rows_by_id.values():
+                if row.isVisible() and row.rect().contains(
+                    row.mapFromGlobal(cursor)
+                ):
+                    hovered = row
+                    break
+        for row in self._rows_by_id.values():
+            row.set_delete_hovered(row is hovered)
 
     @property
     def store(self) -> TodoStore:

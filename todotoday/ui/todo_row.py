@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
-    QCursor,
     QColor,
     QFocusEvent,
     QKeyEvent,
@@ -223,7 +222,6 @@ class TodoRow(QWidget):
         self._text_stack.addWidget(self._label)
 
         self._delete_button = DeleteButton(self)
-        self.setMouseTracking(True)
 
         self._layout = QHBoxLayout(self)
         self._layout.setContentsMargins(4, 6, 4, 6)
@@ -341,15 +339,6 @@ class TodoRow(QWidget):
 
     def set_delete_hovered(self, hovered: bool) -> None:
         self._delete_button.set_hovered(hovered)
-
-    def enterEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
-        self.set_delete_hovered(True)
-        super().enterEvent(event)
-
-    def leaveEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
-        if not self.rect().contains(self.mapFromGlobal(QCursor.pos())):
-            self.set_delete_hovered(False)
-        super().leaveEvent(event)
 
     def hasHeightForWidth(self) -> bool:
         return True
