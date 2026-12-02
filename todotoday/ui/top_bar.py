@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Callable
 
-from PySide6.QtCore import QEvent, QPointF, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QPointF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
     QMouseEvent,
@@ -78,6 +78,9 @@ class DateLabel(QLabel):
 class ClearButton(QAbstractButton):
     """右侧清空全部按钮；图标由细线矢量绘制。"""
 
+    hover_entered = Signal()
+    hover_left = Signal()
+
     SIZE = theme.CLEAR_BUTTON_SIZE
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -97,10 +100,13 @@ class ClearButton(QAbstractButton):
 
     def enterEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
         self.update()
+        if self.isEnabled():
+            self.hover_entered.emit()
         super().enterEvent(event)
 
     def leaveEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
         self.update()
+        self.hover_left.emit()
         super().leaveEvent(event)
 
     def changeEvent(self, event: QEvent) -> None:
