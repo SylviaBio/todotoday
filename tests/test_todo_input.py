@@ -6,6 +6,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QMimeData, Qt
+from PySide6.QtGui import QInputMethodEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QStackedWidget
 
@@ -118,6 +119,66 @@ class TodoInputTest(unittest.TestCase):
         self.assertEqual(self.input.text(), "")
         self.assertEqual(self.input.height(), self.one_line_height)
         self.assertFalse(self.input.hasFocus())
+
+    def test_undo_groups_english_typing_by_word(self) -> None:
+        self.input.setFocus()
+        QApplication.processEvents()
+        QTest.keyClicks(self.input, "write my paper. and check it")
+        QTest.qWait(15)
+        self.assertEqual(
+            self.input.text(),
+            "write my paper. and check it",
+        )
+
+        self.input.undo()
+        self.assertEqual(self.input.text(), "write my paper. and check")
+
+        self.input.redo()
+        self.assertEqual(
+            self.input.text(),
+            "write my paper. and check it",
+        )
+
+    def test_undo_keeps_contractions_and_decimals_together(self) -> None:
+        self.input.setFocus()
+        QApplication.processEvents()
+        QTest.keyClicks(self.input, "don't stop")
+        QTest.qWait(15)
+        self.input.undo()
+        self.assertEqual(self.input.text(), "don't")
+        self.input.redo()
+        self.assertEqual(self.input.text(), "don't stop")
+
+        self.input.clear()
+        QTest.keyClicks(self.input, "3.14 is pi")
+        QTest.qWait(15)
+        self.input.undo()
+        self.assertEqual(self.input.text(), "3.14 is")
+
+    def test_placeholder_hidden_during_ime_preedit(self) -> None:
+        self.input.setFocus()
+        QApplication.processEvents()
+        preedit = QInputMethodEvent("wo", [])
+        QApplication.sendEvent(self.input, preedit)
+        QApplication.processEvents()
+        self.assertEqual(self.input.placeholderText(), "")
+        self.assertEqual(self.input.text(), "")
+
+        commit = QInputMethodEvent()
+        commit.setCommitString("我要")
+        QApplication.sendEvent(self.input, commit)
+        QApplication.processEvents()
+        self.assertEqual(self.input.text(), "我要")
+        self.assertEqual(
+            self.input.placeholderText(),
+            TodoInput.PLACEHOLDER_TEXT,
+        )
+
+        self.input.clear()
+        self.assertEqual(
+            self.input.placeholderText(),
+            TodoInput.PLACEHOLDER_TEXT,
+        )
 
     def test_four_line_input_keeps_list_visible_at_minimum_size(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

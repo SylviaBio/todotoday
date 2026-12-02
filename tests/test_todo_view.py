@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QSize, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QScrollArea, QStackedWidget
+from PySide6.QtWidgets import QApplication, QScrollArea, QStackedWidget, QWidget
 
 from todotoday.data import TodoStore
 from todotoday.ui.empty_state import EmptyStateWidget
@@ -487,6 +487,57 @@ class TodoViewTest(unittest.TestCase):
             self.view.height(),
         )
         self.assertFalse(self.scroll.horizontalScrollBar().isVisible())
+
+    # ---- 输入焦点 -------------------------------------------------
+
+    def test_click_empty_state_releases_input_focus(self) -> None:
+        self.input.setFocus()
+        QApplication.processEvents()
+        self.assertTrue(self.input.hasFocus())
+
+        QTest.mouseClick(self.empty, Qt.MouseButton.LeftButton)
+        QApplication.processEvents()
+
+        self.assertFalse(self.input.hasFocus())
+
+    def test_click_blank_list_releases_input_focus(self) -> None:
+        self.store.add("one")
+        self.view.refresh()
+        QApplication.processEvents()
+        self.input.setFocus()
+        QApplication.processEvents()
+        self.assertTrue(self.input.hasFocus())
+
+        content = self.view.findChild(QWidget, "todoListContent")
+        self.assertIsNotNone(content)
+        QTest.mouseClick(
+            content,
+            Qt.MouseButton.LeftButton,
+            pos=QPoint(5, max(1, content.height() - 5)),
+        )
+        QApplication.processEvents()
+
+        self.assertFalse(self.input.hasFocus())
+
+    def test_toggle_and_delete_release_input_focus(self) -> None:
+        item = self.store.add("one")
+        self.view.refresh()
+        QApplication.processEvents()
+
+        self.input.setFocus()
+        QApplication.processEvents()
+        row = self._row_for(item.id)
+        QTest.mouseClick(row.circle, Qt.MouseButton.LeftButton)
+        QTest.qWait(20)
+        self.assertFalse(self.input.hasFocus())
+
+        self.input.setFocus()
+        QApplication.processEvents()
+        row = self._row_for(item.id)
+        row.set_delete_hovered(True)
+        QTest.mouseClick(row.delete_button, Qt.MouseButton.LeftButton)
+        QTest.qWait(20)
+        self.assertFalse(self.input.hasFocus())
 
     # ---- 拖动事件冒泡 ---------------------------------------------
 

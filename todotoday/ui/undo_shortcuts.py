@@ -61,13 +61,19 @@ class UndoRedoShortcuts(QObject):
     def _dispatch(self, *, undo: bool) -> None:
         editor = self._focused_editor()
         if editor is not None:
+            editor.finish_undo_group()
             document = editor.document()
-            if document.isUndoAvailable() or document.isRedoAvailable():
-                if undo:
+            if undo:
+                if document.isUndoAvailable():
                     editor.undo()
-                else:
+                    return
+            else:
+                if document.isRedoAvailable():
                     editor.redo()
-                return
+                    return
+                if document.isUndoAvailable():
+                    # 正在输入、尚无 redo：不要让 Ctrl+Shift+Z 误操作列表。
+                    return
 
         if undo:
             self._view.undo()

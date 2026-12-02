@@ -153,14 +153,17 @@ class TodoEdit(AutoGrowingTextEdit):
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                self.finish_undo_group()
                 self.insertPlainText("\n")
                 self._apply_height()
             else:
+                self.finish_undo_group()
                 self._emit_save()
             event.accept()
             return
 
         if event.key() == Qt.Key.Key_Escape:
+            self.finish_undo_group()
             self._emit_cancel()
             event.accept()
             return
