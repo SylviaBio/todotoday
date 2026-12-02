@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, Qt, QTimer, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
     QFrame,
@@ -13,10 +13,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from todotoday.data import TodoItem, TodoStore
+from todotoday.data import TodoStore
 from todotoday.ui.empty_state import EmptyStateWidget
 from todotoday.ui.multiline_edit import AutoGrowingTextEdit
-from todotoday.ui.wrapping_label import WrappingLabel
+from todotoday.ui.todo_row import TodoRow
 
 _INPUT_STYLE = """
 QPlainTextEdit {
@@ -63,59 +63,6 @@ class TodoInput(AutoGrowingTextEdit):
             return
 
         super().keyPressEvent(event)
-
-
-class TodoRow(QWidget):
-    """一行待办；M3 只显示文本，M4 再在这里加圆圈和删除按钮。"""
-
-    def __init__(self, item: TodoItem, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self._item = item
-        self.setObjectName("todoRow")
-        self.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Minimum,
-        )
-        self.setMinimumWidth(0)
-
-        self._label = WrappingLabel(item.text, self)
-        self._label.setObjectName("todoText")
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(4, 6, 4, 6)
-        layout.setSpacing(0)
-        layout.addWidget(self._label)
-
-    @property
-    def item(self) -> TodoItem:
-        return self._item
-
-    @property
-    def label(self) -> WrappingLabel:
-        return self._label
-
-    def hasHeightForWidth(self) -> bool:
-        return True
-
-    def heightForWidth(self, width: int) -> int:
-        margins = self.layout().contentsMargins()
-        available = max(1, width - margins.left() - margins.right())
-        return (
-            self._label.heightForWidth(available)
-            + margins.top()
-            + margins.bottom()
-        )
-
-    def sizeHint(self) -> QSize:
-        return QSize(200, self.heightForWidth(200))
-
-    def minimumSizeHint(self) -> QSize:
-        margins = self.layout().contentsMargins()
-        return QSize(
-            0,
-            self._label.minimumSizeHint().height()
-            + margins.top()
-            + margins.bottom(),
-        )
 
 
 class TodoView(QWidget):
@@ -201,6 +148,7 @@ class TodoView(QWidget):
         items = self._store.items()
         for item in items:
             row = TodoRow(item)
+            row.toggle_requested.connect(self._toggle_item)
             self._list_layout.addWidget(row)
             self._rows_by_id[item.id] = row
         self._list_layout.addStretch(1)
@@ -208,6 +156,10 @@ class TodoView(QWidget):
         self._pages.setCurrentWidget(
             self._scroll_area if items else self._empty_state
         )
+
+    def _toggle_item(self, item_id: str) -> None:
+        self._store.toggle_completed(item_id)
+        self.refresh()
 
     def add_current_text(self) -> None:
         text = self._input.text()

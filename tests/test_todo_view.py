@@ -13,7 +13,8 @@ from PySide6.QtWidgets import QApplication, QScrollArea, QStackedWidget
 from todotoday.data import TodoStore
 from todotoday.ui.empty_state import EmptyStateWidget
 from todotoday.ui.floating_window import FloatingWindow
-from todotoday.ui.todo_view import TodoRow, TodoView
+from todotoday.ui.todo_row import TodoRow
+from todotoday.ui.todo_view import TodoView
 from todotoday.ui.wrapping_label import WrappingLabel
 
 _APP = QApplication.instance() or QApplication([])
