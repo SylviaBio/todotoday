@@ -10,6 +10,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QGraphicsOpacityEffect
 
 from todotoday.data import TodoStore
+from todotoday.ui import theme
 from todotoday.ui.todo_row import TodoRow
 from todotoday.ui.todo_view import TodoView
 
@@ -229,7 +230,7 @@ class CompletionMotionTest(unittest.TestCase):
         self.assertFalse(self.view.row_animation_active)
         self.assertIn(self.first.id, self.view._rows_by_id)
 
-    def test_delete_hover_fades_without_changing_slot(self) -> None:
+    def test_delete_hover_delay_and_emphasis(self) -> None:
         self.view._hover_timer.stop()
         row = self.view._rows_by_id[self.first.id]
         button = row.delete_button
@@ -237,21 +238,57 @@ class CompletionMotionTest(unittest.TestCase):
 
         row.set_delete_hovered(True)
         self.assertTrue(button.is_hovered())
-        QTest.qWait(50)
+        QTest.qWait(150)
+        self.assertEqual(button.hover_opacity(), 0.0)
+        QTest.qWait(120)
         self.assertGreater(button.hover_opacity(), 0.0)
+        self.assertLess(button.hover_opacity(), theme.ROW_HOVER_OPACITY)
+        QTest.qWait(160)
+        self.assertAlmostEqual(
+            button.hover_opacity(),
+            theme.ROW_HOVER_OPACITY,
+        )
+
+        QApplication.sendEvent(button, QEvent(QEvent.Type.Enter))
+        QTest.qWait(50)
+        self.assertGreater(button.hover_opacity(), theme.ROW_HOVER_OPACITY)
         self.assertLess(button.hover_opacity(), 1.0)
-        QTest.qWait(90)
-        self.assertEqual(button.hover_opacity(), 1.0)
+        QTest.qWait(80)
+        self.assertAlmostEqual(button.hover_opacity(), 1.0)
+
+        QApplication.sendEvent(button, QEvent(QEvent.Type.Leave))
+        QTest.qWait(50)
+        self.assertGreater(button.hover_opacity(), theme.ROW_HOVER_OPACITY)
+        self.assertLess(button.hover_opacity(), 1.0)
+        QTest.qWait(80)
+        self.assertAlmostEqual(
+            button.hover_opacity(),
+            theme.ROW_HOVER_OPACITY,
+        )
 
         row.set_delete_hovered(False)
         self.assertFalse(button.is_hovered())
         QTest.qWait(30)
         self.assertGreater(button.hover_opacity(), 0.0)
-        self.assertLess(button.hover_opacity(), 1.0)
-        QTest.qWait(90)
+        self.assertLess(button.hover_opacity(), theme.ROW_HOVER_OPACITY)
+        QTest.qWait(80)
         self.assertLess(button.hover_opacity(), 0.01)
         self.assertEqual(button.width(), width)
         self.assertEqual(width, 24)
+
+    def test_leaving_row_cancels_pending_delete_hover_delay(self) -> None:
+        self.view._hover_timer.stop()
+        row = self.view._rows_by_id[self.first.id]
+        button = row.delete_button
+
+        row.set_delete_hovered(True)
+        QTest.qWait(100)
+        row.set_delete_hovered(False)
+        self.assertFalse(button.is_hovered())
+        QTest.qWait(150)
+        self.assertEqual(button.hover_opacity(), 0.0)
+        QTest.qWait(220)
+        self.assertEqual(button.hover_opacity(), 0.0)
 
     def test_tooltip_fades_in_and_out(self) -> None:
         self.view._clear_tip_timer.setInterval(0)

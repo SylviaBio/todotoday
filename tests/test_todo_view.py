@@ -144,9 +144,10 @@ class TodoViewTest(unittest.TestCase):
         button = self.view.clear_button
         first_row = self._row_for(self.store.items()[0].id)
         self.assertIsNotNone(first_row)
+        icon = button.icon_rect()
         clear_center = button.mapTo(
             self.view,
-            QPoint(button.width() // 2, 0),
+            QPoint(round(icon.center().x()), 0),
         ).x()
         delete_center = first_row.delete_button.mapTo(
             self.view,
@@ -166,9 +167,10 @@ class TodoViewTest(unittest.TestCase):
 
         button = self.view.clear_button
         row = self._row_for(self.store.items()[0].id)
+        icon = button.icon_rect()
         clear_center = button.mapTo(
             self.view,
-            QPoint(button.width() // 2, 0),
+            QPoint(round(icon.center().x()), 0),
         ).x()
         delete_center = row.delete_button.mapTo(
             self.view,
@@ -186,7 +188,7 @@ class TodoViewTest(unittest.TestCase):
         self.assertEqual(
             button.mapTo(
                 self.view,
-                QPoint(button.width() // 2, 0),
+                QPoint(round(icon.center().x()), 0),
             ).x(),
             clear_center,
         )

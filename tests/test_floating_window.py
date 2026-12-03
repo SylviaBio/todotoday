@@ -217,7 +217,7 @@ class FloatingWindowTest(unittest.TestCase):
         self.assertIs(self.window.content_widget(), content)
         geometry = content.geometry()
         self.assertEqual(geometry.topLeft(), QPoint(9, 9))
-        self.assertEqual(geometry.size(), QSize(320 - 18, 420 - 18))
+        self.assertEqual(geometry.size(), QSize(320 - 17, 420 - 18))
         self.assertGreaterEqual(geometry.left(), self.window.EDGE_MARGIN + 1)
 
     def test_removing_content(self) -> None:

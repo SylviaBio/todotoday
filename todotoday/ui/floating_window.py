@@ -29,6 +29,8 @@ class FloatingWindow(QWidget):
     EDGE_MARGIN = 8
     #: 内容区相对窗口的内边距，保证内容不会盖住缩放区域。
     CONTENT_MARGIN = 9
+    #: 右侧为列表滚动条留出的固定空间；仍不进入 8px 缩放热区。
+    CONTENT_RIGHT_MARGIN = 8
 
     _CURSORS = {
         Qt.Edge.LeftEdge: Qt.CursorShape.SizeHorCursor,
@@ -55,7 +57,7 @@ class FloatingWindow(QWidget):
         self._layout.setContentsMargins(
             self.CONTENT_MARGIN,
             self.CONTENT_MARGIN,
-            self.CONTENT_MARGIN,
+            self.CONTENT_RIGHT_MARGIN,
             self.CONTENT_MARGIN,
         )
         self._layout.setSpacing(0)

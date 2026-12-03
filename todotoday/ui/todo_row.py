@@ -7,10 +7,12 @@ from PySide6.QtCore import (
     QRectF,
     QSize,
     Qt,
+    QTimer,
     QVariantAnimation,
     Signal,
 )
 from PySide6.QtGui import (
+    QColor,
     QFocusEvent,
     QKeyEvent,
     QPainter,
@@ -159,7 +161,7 @@ class CompletionCircle(QAbstractButton):
 
 
 class DeleteButton(QAbstractButton):
-    """固定在行尾的删除按钮；只有行悬停时绘制并接收点击。"""
+    """固定在行尾的删除按钮；行悬停延迟显示，指向按钮时加深。"""
 
     SIZE = theme.DELETE_SIZE
 
@@ -177,14 +179,26 @@ class DeleteButton(QAbstractButton):
         self.setAccessibleName("删除待办")
         self._hovered = False
         self._visual_opacity = 1.0
-        self._hover_opacity = 0.0
+        self._row_presence = 0.0
+        self._emphasis = 0.0
         self._animations_enabled = bool(animations_enabled)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        self._hover_animation = QVariantAnimation(self)
-        self._hover_animation.setDuration(theme.HOVER_ICON_MS)
-        self._hover_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self._hover_animation.valueChanged.connect(
-            lambda value: self._set_hover_opacity(float(value))
+
+        self._hover_delay = QTimer(self)
+        self._hover_delay.setSingleShot(True)
+        self._hover_delay.setInterval(theme.ROW_HOVER_DELAY_MS)
+        self._hover_delay.timeout.connect(self._show_after_hover_delay)
+
+        self._presence_animation = QVariantAnimation(self)
+        self._presence_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._presence_animation.valueChanged.connect(
+            lambda value: self._set_row_presence(float(value))
+        )
+
+        self._emphasis_animation = QVariantAnimation(self)
+        self._emphasis_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._emphasis_animation.valueChanged.connect(
+            lambda value: self._set_emphasis(float(value))
         )
 
     def is_hovered(self) -> bool:
@@ -194,7 +208,10 @@ class DeleteButton(QAbstractButton):
         return self._visual_opacity
 
     def hover_opacity(self) -> float:
-        return self._hover_opacity
+        base = theme.ROW_HOVER_OPACITY
+        return self._row_presence * (
+            base + (1.0 - base) * self._emphasis
+        )
 
     def set_opacity(self, opacity: float) -> None:
         opacity = min(1.0, max(0.0, float(opacity)))
@@ -204,8 +221,13 @@ class DeleteButton(QAbstractButton):
         self.update()
 
     def finish_animations(self) -> None:
-        self._hover_animation.stop()
-        self._set_hover_opacity(1.0 if self._hovered else 0.0)
+        self._hover_delay.stop()
+        self._presence_animation.stop()
+        self._emphasis_animation.stop()
+        self._set_row_presence(1.0 if self._hovered else 0.0)
+        self._set_emphasis(
+            1.0 if self._hovered and self.underMouse() else 0.0
+        )
 
     def set_hovered(self, hovered: bool) -> None:
         hovered = bool(hovered)
@@ -216,55 +238,104 @@ class DeleteButton(QAbstractButton):
             Qt.WidgetAttribute.WA_TransparentForMouseEvents,
             not hovered,
         )
-        self._animate_hover_opacity(1.0 if hovered else 0.0)
+        if hovered:
+            self._hover_delay.stop()
+            if not self._animations_enabled:
+                self._set_row_presence(1.0)
+                self._set_emphasis(1.0 if self.underMouse() else 0.0)
+            else:
+                self._hover_delay.start(theme.ROW_HOVER_DELAY_MS)
+            return
 
-    def _animate_hover_opacity(self, target: float) -> None:
+        self._hover_delay.stop()
+        self._animate_row_presence(0.0, theme.ROW_HOVER_OUT_MS)
+        self._animate_emphasis(0.0, theme.ROW_HOVER_OUT_MS)
+
+    def _show_after_hover_delay(self) -> None:
+        if not self._hovered:
+            return
+        self._animate_row_presence(1.0, theme.ROW_HOVER_IN_MS)
+        if self.underMouse():
+            self._animate_emphasis(
+                1.0,
+                theme.ROW_HOVER_EMPHASIS_MS,
+            )
+
+    def _animate_row_presence(self, target: float, duration: int) -> None:
+        self._presence_animation.stop()
         if not self._animations_enabled or not self.isVisible():
-            self._hover_animation.stop()
-            self._set_hover_opacity(target)
+            self._set_row_presence(target)
             return
-        self._hover_animation.stop()
-        self._hover_animation.setStartValue(self._hover_opacity)
-        self._hover_animation.setEndValue(target)
-        self._hover_animation.start()
+        self._presence_animation.setStartValue(self._row_presence)
+        self._presence_animation.setEndValue(target)
+        self._presence_animation.setDuration(duration)
+        self._presence_animation.start()
 
-    def _set_hover_opacity(self, opacity: float) -> None:
-        opacity = min(1.0, max(0.0, float(opacity)))
-        if opacity == self._hover_opacity:
+    def _animate_emphasis(self, target: float, duration: int) -> None:
+        self._emphasis_animation.stop()
+        if not self._animations_enabled or not self.isVisible():
+            self._set_emphasis(target)
             return
-        self._hover_opacity = opacity
+        self._emphasis_animation.setStartValue(self._emphasis)
+        self._emphasis_animation.setEndValue(target)
+        self._emphasis_animation.setDuration(duration)
+        self._emphasis_animation.start()
+
+    def _set_row_presence(self, presence: float) -> None:
+        presence = min(1.0, max(0.0, float(presence)))
+        if presence == self._row_presence:
+            return
+        self._row_presence = presence
+        self.update()
+
+    def _set_emphasis(self, emphasis: float) -> None:
+        emphasis = min(1.0, max(0.0, float(emphasis)))
+        if emphasis == self._emphasis:
+            return
+        self._emphasis = emphasis
         self.update()
 
     def sizeHint(self) -> QSize:
         return QSize(self.SIZE, self.SIZE)
 
-    @staticmethod
-    def check_path() -> QPainterPath:
-        check = QPainterPath()
-        check.moveTo(7.0, 10.0)
-        check.lineTo(9.2, 12.2)
-        check.lineTo(13.0, 7.8)
-        return check
-
     def enterEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        if self._hovered:
+            self._animate_emphasis(
+                1.0,
+                theme.ROW_HOVER_EMPHASIS_MS,
+            )
         self.update()
         super().enterEvent(event)
 
     def leaveEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        if self._hovered:
+            self._animate_emphasis(
+                0.0,
+                theme.ROW_HOVER_EMPHASIS_MS,
+            )
         self.update()
         super().leaveEvent(event)
 
+    def _line_color(self) -> QColor:
+        start = theme.ICON_MUTED
+        end = theme.ACCENT_DARK
+        amount = self._emphasis
+        return QColor(
+            round(start.red() + (end.red() - start.red()) * amount),
+            round(start.green() + (end.green() - start.green()) * amount),
+            round(start.blue() + (end.blue() - start.blue()) * amount),
+            round(start.alpha() + (end.alpha() - start.alpha()) * amount),
+        )
+
     def paintEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
-        opacity = self._visual_opacity * self._hover_opacity
-        if opacity <= 0:
+        opacity = self._visual_opacity * self.hover_opacity()
+        if opacity <= 0.001:
             return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setOpacity(opacity)
 
-        hovered = self.underMouse()
-        color = theme.ACCENT_DARK if hovered else theme.ICON_MUTED
-        pen = QPen(color, 1.5)
+        pen = QPen(self._line_color(), 1.5)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         painter.setPen(pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)
