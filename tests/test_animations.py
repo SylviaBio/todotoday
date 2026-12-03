@@ -179,6 +179,37 @@ class CompletionMotionTest(unittest.TestCase):
         self.assertEqual(new_row.height(), 40)
         self.assertEqual(new_row.visual_opacity(), 1.0)
 
+    def test_natural_row_height_uses_row_content_width(self) -> None:
+        row = self.view._rows_by_id[self.first.id]
+        viewport_width = self.view._scroll_area.viewport().width()
+        row_width = row.width()
+        self.assertEqual(
+            viewport_width - row_width,
+            theme.LIST_CONTENT_RIGHT_PADDING,
+        )
+
+        boundary_text = None
+        for char in ("W", "m", "a", "i", "测", "0"):
+            for count in range(1, 300):
+                text = char * count
+                row.label.setText(text)
+                if (
+                    row.heightForWidth(viewport_width)
+                    != row.heightForWidth(row_width)
+                ):
+                    boundary_text = text
+                    break
+            if boundary_text is not None:
+                break
+        self.assertIsNotNone(boundary_text)
+
+        # 自然高度必须按行实际宽度计算；按视口宽度会多算 7px，
+        # 恰好卡在换行临界点的文本在动画结束重排时会跳一行。
+        self.assertEqual(
+            self.view._natural_row_height(row),
+            row.heightForWidth(row_width),
+        )
+
     def test_delete_persists_then_fades_and_collapses(self) -> None:
         row = self.view._rows_by_id[self.first.id]
         row.set_delete_hovered(True)
