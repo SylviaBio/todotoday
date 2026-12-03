@@ -133,7 +133,13 @@ class TodoViewTest(unittest.TestCase):
             self.store.add(f"item {index}")
         self.view.refresh()
         QTest.qWait(30)
-        self.assertTrue(self.scroll.verticalScrollBar().isVisible())
+        scroll_bar = self.scroll.verticalScrollBar()
+        self.assertTrue(scroll_bar.isVisible())
+        self.assertEqual(
+            self.scroll.verticalScrollBarPolicy(),
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOn,
+        )
+        self.assertEqual(scroll_bar.width(), theme.SCROLLBAR_WIDTH)
 
         button = self.view.clear_button
         first_row = self._row_for(self.store.items()[0].id)
@@ -147,6 +153,50 @@ class TodoViewTest(unittest.TestCase):
             QPoint(first_row.delete_button.width() // 2, 0),
         ).x()
         self.assertEqual(clear_center, delete_center)
+
+    def test_scrollbar_space_stays_reserved_when_content_changes(self) -> None:
+        for index in range(2):
+            self.store.add(f"few {index}")
+        self.view.refresh()
+        QTest.qWait(30)
+        scroll_bar = self.scroll.verticalScrollBar()
+        self.assertTrue(scroll_bar.isVisible())
+        self.assertEqual(scroll_bar.maximum(), 0)
+        self.assertEqual(scroll_bar.width(), theme.SCROLLBAR_WIDTH)
+
+        button = self.view.clear_button
+        row = self._row_for(self.store.items()[0].id)
+        clear_center = button.mapTo(
+            self.view,
+            QPoint(button.width() // 2, 0),
+        ).x()
+        delete_center = row.delete_button.mapTo(
+            self.view,
+            QPoint(row.delete_button.width() // 2, 0),
+        ).x()
+
+        for index in range(30):
+            self.store.add(f"many {index}")
+        self.view.refresh()
+        QTest.qWait(30)
+        self.assertGreater(scroll_bar.maximum(), 0)
+        self.assertEqual(scroll_bar.width(), theme.SCROLLBAR_WIDTH)
+
+        row = self._row_for(self.store.items()[0].id)
+        self.assertEqual(
+            button.mapTo(
+                self.view,
+                QPoint(button.width() // 2, 0),
+            ).x(),
+            clear_center,
+        )
+        self.assertEqual(
+            row.delete_button.mapTo(
+                self.view,
+                QPoint(row.delete_button.width() // 2, 0),
+            ).x(),
+            delete_center,
+        )
 
     def test_minimum_size_keeps_list_and_input_visible(self) -> None:
         self.view.resize(280, 280)
