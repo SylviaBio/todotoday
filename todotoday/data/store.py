@@ -62,7 +62,7 @@ class TodoStore:
         return None
 
     def snapshot(self) -> tuple[TodoItem, ...]:
-        """按存储顺序返回不可变快照，供 M5 撤销整体恢复。"""
+        """按存储顺序返回不可变快照，供撤销整体恢复。"""
         return tuple(self._items)
 
     # ---- 修改 -----------------------------------------------------

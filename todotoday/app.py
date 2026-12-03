@@ -14,7 +14,7 @@ from todotoday.ui.todo_view import TodoView
 from todotoday.ui.undo_shortcuts import UndoRedoShortcuts
 
 INITIAL_SIZE = QSize(320, 420)
-# M6：最小尺寸需容纳顶部栏、四行输入框和仍可见的列表区。
+# 最小尺寸需容纳顶部栏、四行输入框和仍可见的列表区。
 MINIMUM_SIZE = QSize(280, 280)
 
 
