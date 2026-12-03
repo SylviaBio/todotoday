@@ -70,7 +70,7 @@ macOS 使用 `Cmd`，Windows/Linux 使用 `Ctrl`。
 | Windows | `%APPDATA%\TodoToday\todos.json`                        |
 | Linux   | `${XDG_DATA_HOME:-~/.local/share}/todotoday/todos.json` |
 
-数据格式为 `{"version": 1, "items": [...]}`，每个条目包含 `id`、`text`、`completed`、`created_at`。写入使用同目录临时文件、`fsync` 和原子替换；如果 JSON 损坏，原文件会备份为 `.corrupt`（必要时 `.corrupt.N`），应用以空列表继续启动。
+数据格式为 `{"version": 1, "items": [...]}`，每个条目包含 `id`、`text`、`completed`、`created_at`。写入使用同目录临时文件、`fsync` 和原子替换，启动时自动清理异常退出遗留的 `.tmp` 文件；如果 JSON 损坏，原文件会备份为 `.corrupt`（必要时 `.corrupt.N`），应用以空列表继续启动。应用面向单实例桌面使用，不处理多实例同时写入同一数据文件的并发合并。
 
 ## 运行测试
 
@@ -87,7 +87,7 @@ $env:QT_QPA_PLATFORM="offscreen"
 .venv\Scripts\python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-测试使用标准库 `unittest` 和临时目录，不会读写真实待办数据。GitHub Actions 工作流见 `.github/workflows/tests.yml`。
+测试使用标准库 `unittest` 和临时目录，不会读写真实待办数据。GitHub Actions 工作流见 `.github/workflows/test.yml`。
 
 ## 项目结构
 

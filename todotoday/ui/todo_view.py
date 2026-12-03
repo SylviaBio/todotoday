@@ -355,6 +355,9 @@ class TodoView(QWidget):
                 layout_item = self._list_layout.takeAt(0)
                 widget = layout_item.widget()
                 if widget is not None:
+                    # 先隐藏再脱离父控件，避免旧行在销毁前成为临时顶层窗口，
+                    # 触发 ActiveWindow 焦点抖动把输入框焦点抢走。
+                    widget.hide()
                     widget.setParent(None)
                     widget.deleteLater()
             self._rows_by_id.clear()
