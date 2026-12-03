@@ -19,6 +19,7 @@ from todotoday.app import (
 )
 from todotoday.data import TodoStore
 from todotoday.ui import theme
+from todotoday.ui.empty_state import EmptyStateWidget
 from todotoday.ui.floating_window import FloatingWindow
 from todotoday.ui.todo_view import TodoView
 
@@ -177,6 +178,111 @@ class AppIntegrationTest(unittest.TestCase):
         self.assertGreater(input_line.height(), 0)
         self.assertLessEqual(input_line.geometry().bottom(), view.height())
         self.assertLess(pages.geometry().bottom(), input_line.geometry().top())
+
+    def test_v1_lifecycle_add_edit_complete_clear_undo_and_reload(self) -> None:
+        self.window.show()
+        install_shortcuts(_APP, self.window)
+        QApplication.processEvents()
+        view = self.window.content_widget()
+
+        for text in ("first", "second"):
+            view.input.setText(text)
+            QTest.keyClick(view.input, Qt.Key.Key_Return)
+            QTest.qWait(20)
+
+        first_id, second_id = [item.id for item in self.store.items()]
+        row = view._rows_by_id[first_id]
+        QTest.mouseClick(row.label, Qt.MouseButton.LeftButton)
+        QTest.qWait(20)
+        self.assertIsNotNone(row.editor)
+        row.editor.setPlainText("first edited")
+        QTest.keyClick(row.editor, Qt.Key.Key_Return)
+        QTest.qWait(20)
+        self.assertEqual(self.store.get(first_id).text, "first edited")
+
+        completed_row = view._rows_by_id[first_id]
+        QTest.mouseClick(completed_row.circle, Qt.MouseButton.LeftButton)
+        QTest.qWait(20)
+        self.assertTrue(self.store.get(first_id).completed)
+        self.assertEqual(
+            [item.id for item in self.store.items()],
+            [second_id, first_id],
+        )
+
+        QTest.mouseClick(view.clear_button, Qt.MouseButton.LeftButton)
+        QTest.qWait(20)
+        self.assertEqual(self.store.items(), [])
+        self.assertTrue(view.clear_notice.isVisible())
+
+        view._clear_notice_timer.setInterval(0)
+        view._clear_notice_timer.start()
+        QTest.qWait(20)
+        self.assertFalse(view.clear_notice.isVisible())
+
+        QTest.keyClick(
+            self.window,
+            Qt.Key.Key_Z,
+            Qt.KeyboardModifier.ControlModifier,
+        )
+        QTest.qWait(20)
+        self.assertEqual(
+            [item.id for item in self.store.items()],
+            [second_id, first_id],
+        )
+        self.assertTrue(self.store.get(first_id).completed)
+
+        reopened = create_main_window(
+            TodoStore(self.path),
+            animations_enabled=False,
+        )
+        reopened.show()
+        QApplication.processEvents()
+        reopened_view = reopened.content_widget()
+        self.assertEqual(
+            [item.id for item in reopened_view.store.items()],
+            [second_id, first_id],
+        )
+        self.assertEqual(
+            [row.item.text for row in reopened_view._rows_by_id.values()],
+            ["second", "first edited"],
+        )
+        reopened.close()
+        reopened.deleteLater()
+        QApplication.processEvents()
+
+    def test_corrupt_file_starts_empty_through_app_and_recovers(self) -> None:
+        raw = "{not valid json"
+        self.path.write_text(raw, encoding="utf-8")
+
+        with mock.patch(
+            "todotoday.app.default_data_path",
+            return_value=self.path,
+        ):
+            window = create_main_window(animations_enabled=False)
+
+        window.show()
+        QApplication.processEvents()
+        view = window.content_widget()
+        self.assertEqual(view.store.items(), [])
+        empty = view.findChild(EmptyStateWidget)
+        self.assertIsNotNone(empty)
+        self.assertTrue(empty.isVisible())
+
+        backup = self.path.with_name(f"{self.path.name}.corrupt")
+        self.assertTrue(backup.exists())
+        self.assertEqual(backup.read_text(encoding="utf-8"), raw)
+
+        view.input.setText("after recovery")
+        QTest.keyClick(view.input, Qt.Key.Key_Return)
+        QTest.qWait(20)
+        self.assertEqual(
+            [item.text for item in TodoStore(self.path).items()],
+            ["after recovery"],
+        )
+
+        window.close()
+        window.deleteLater()
+        QApplication.processEvents()
 
     def test_add_from_main_window_persists(self) -> None:
         self.window.show()
