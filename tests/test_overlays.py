@@ -73,7 +73,10 @@ class ClearTooltipTest(unittest.TestCase):
         self.assertEqual(tip.y(), bottom + theme.TOOLTIP_OFFSET)
         self.assertEqual(
             tip.geometry().right() + 1,
-            self.view.input.geometry().right() + 1,
+            button.mapTo(
+                self.view,
+                QPoint(button.width(), 0),
+            ).x(),
         )
         self.assertTrue(self.view.rect().contains(tip.geometry()))
 
@@ -82,7 +85,10 @@ class ClearTooltipTest(unittest.TestCase):
         self.assertTrue(tip.isVisible())
         self.assertEqual(
             tip.geometry().right() + 1,
-            self.view.input.geometry().right() + 1,
+            button.mapTo(
+                self.view,
+                QPoint(button.width(), 0),
+            ).x(),
         )
         self.assertTrue(self.view.rect().contains(tip.geometry()))
 

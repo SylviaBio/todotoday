@@ -120,6 +120,9 @@ EDIT_CHROME_HEIGHT = 11
 
 CLEAR_BUTTON_SIZE = 26
 CLEAR_BUTTON_RADIUS = 6
+HEADER_RIGHT_INSET = SCROLLBAR_WIDTH - (
+    CLEAR_BUTTON_SIZE // 2 - DELETE_SIZE // 2
+)
 TRASH_ICON_SIZE = 20
 TRASH_VIEWBOX = 24
 TRASH_STROKE_WIDTH = 1.6
@@ -175,6 +178,9 @@ QScrollBar::handle:vertical {{
 }}
 QScrollBar::handle:vertical:hover {{
     background: {rgba(SCROLLBAR_HANDLE_HOVER)};
+}}
+QScrollBar::handle:vertical:disabled {{
+    background: transparent;
 }}
 QScrollBar::add-line:vertical,
 QScrollBar::sub-line:vertical {{

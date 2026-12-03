@@ -163,7 +163,7 @@ class TodoView(QWidget):
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
         self._scroll_area.setVerticalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOn
         )
         self._scroll_area.setStyleSheet(
             "QScrollArea { background: transparent; border: none; }"
@@ -202,12 +202,10 @@ class TodoView(QWidget):
         self._input.returnPressed.connect(self.add_current_text)
 
         self._top_bar = TopBar(parent=self)
+        self._top_bar.set_right_inset(theme.HEADER_RIGHT_INSET)
         self._clear_button = self._top_bar.clear_button
         self._clear_button.clicked.connect(lambda: self._hide_clear_tip())
         self._clear_button.clicked.connect(self.clear_all)
-        self._scroll_area.verticalScrollBar().rangeChanged.connect(
-            lambda *_: self._sync_header_inset()
-        )
 
         self._clear_tip = HoverTip(self)
         self._clear_tip_timer = QTimer(self)
@@ -241,7 +239,6 @@ class TodoView(QWidget):
         super().showEvent(event)
         self._hover_timer.start()
         QTimer.singleShot(0, self._sync_delete_hover)
-        QTimer.singleShot(0, self._sync_header_inset)
 
     def hideEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
         self._hover_timer.stop()
@@ -262,7 +259,6 @@ class TodoView(QWidget):
         if getattr(self, "_clear_notice", None) is not None:
             if self._clear_notice.isVisible():
                 self._position_clear_notice()
-        QTimer.singleShot(0, self._sync_header_inset)
 
     def eventFilter(self, watched, event) -> bool:  # noqa: ANN001 - Qt 事件
         if (
@@ -357,17 +353,6 @@ class TodoView(QWidget):
         )
         self._clear_button.setEnabled(bool(items))
         self._hide_clear_tip()
-        QTimer.singleShot(0, self._sync_header_inset)
-
-    def _sync_header_inset(self) -> None:
-        bar = self._scroll_area.verticalScrollBar()
-        scrollbar_width = bar.width() if bar.isVisible() else 0
-        center_delta = (
-            theme.CLEAR_BUTTON_SIZE // 2 - theme.DELETE_SIZE // 2
-        )
-        self._top_bar.set_right_inset(
-            max(0, scrollbar_width - center_delta)
-        )
 
     def _settle_animations(self) -> None:
         """停止当前行动画并立即同步到最新真实状态。"""
@@ -671,7 +656,6 @@ class TodoView(QWidget):
     def _relayout_rows(self) -> None:
         self._list_layout.activate()
         self._list_content.adjustSize()
-        QTimer.singleShot(0, self._sync_header_inset)
 
     def _cancel_edit(self, item_id: str) -> None:
         self._settle_animations()
