@@ -14,6 +14,7 @@ if (-not (Test-Path $Python)) { $Python = "python" }
 
 Remove-Item -Recurse -Force build, $Dist -ErrorAction SilentlyContinue
 & $Python -m PyInstaller --noconfirm --clean packaging\TodoToday.spec
+if ($LASTEXITCODE -ne 0) { throw "PyInstaller 失败（exit $LASTEXITCODE）" }
 
 $IsccCandidates = @(
   "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
@@ -25,4 +26,5 @@ if (-not $Iscc) {
 }
 
 & $Iscc "packaging\todotoday.iss"
+if ($LASTEXITCODE -ne 0) { throw "Inno Setup 编译失败（exit $LASTEXITCODE）" }
 Write-Host "Installer: $Dist\$AppName-$Version-windows-x64-setup.exe"
