@@ -38,7 +38,7 @@ QPlainTextEdit#todoEdit {{
     border: 1px solid {theme.INPUT_BORDER_FOCUS.name()};
     border-radius: {theme.EDIT_RADIUS}px;
     padding: {theme.EDIT_PADDING_VERTICAL}px {theme.EDIT_PADDING_HORIZONTAL}px;
-    color: {theme.TEXT_PRIMARY.name()};
+    color: {theme.TEXT_ITEM.name()};
     selection-background-color: {theme.SELECTION_BACKGROUND.name()};
 }}
 """
@@ -96,6 +96,14 @@ class CompletionCircle(QAbstractButton):
     def sizeHint(self) -> QSize:
         return QSize(self.SIZE, self.SIZE)
 
+    @staticmethod
+    def check_path() -> QPainterPath:
+        check = QPainterPath()
+        check.moveTo(7.0, 10.0)
+        check.lineTo(9.2, 12.2)
+        check.lineTo(13.0, 7.8)
+        return check
+
     def enterEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
         self.update()
         super().enterEvent(event)
@@ -135,11 +143,8 @@ class CompletionCircle(QAbstractButton):
         painter.setBrush(theme.ACCENT_DARK)
         painter.drawEllipse(circle)
 
-        check = QPainterPath()
-        check.moveTo(6.8, 11.2)
-        check.lineTo(9.6, 14.0)
-        check.lineTo(15.8, 7.8)
-        pen = QPen(theme.TEXT_WHITE, 1.8)
+        check = self.check_path()
+        pen = QPen(theme.CHECK_COLOR, theme.CHECK_STROKE_WIDTH)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         painter.setPen(pen)
@@ -232,6 +237,14 @@ class DeleteButton(QAbstractButton):
 
     def sizeHint(self) -> QSize:
         return QSize(self.SIZE, self.SIZE)
+
+    @staticmethod
+    def check_path() -> QPainterPath:
+        check = QPainterPath()
+        check.moveTo(7.0, 10.0)
+        check.lineTo(9.2, 12.2)
+        check.lineTo(13.0, 7.8)
+        return check
 
     def enterEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
         self.update()

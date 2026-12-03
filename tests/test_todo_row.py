@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication, QScrollArea, QStackedWidget
 
 from todotoday.data import TodoStore
 from todotoday.ui import theme
-from todotoday.ui.todo_row import TodoEdit, TodoRow
+from todotoday.ui.todo_row import CompletionCircle, TodoEdit, TodoRow
 from todotoday.ui.todo_view import TodoView
 
 _APP = QApplication.instance() or QApplication([])
@@ -71,6 +71,14 @@ class TodoRowTest(unittest.TestCase):
         self.assertFalse(row.circle.is_completed())
         self.assertFalse(row.label.is_completed())
         self.assertEqual(row.label.completion_progress(), 0.0)
+
+    def test_completion_check_is_small_and_centered(self) -> None:
+        bounds = CompletionCircle.check_path().boundingRect()
+        self.assertAlmostEqual(bounds.center().x(), theme.CIRCLE_SIZE / 2)
+        self.assertAlmostEqual(bounds.center().y(), theme.CIRCLE_SIZE / 2)
+        self.assertLess(bounds.width(), 7)
+        self.assertLess(bounds.height(), 5)
+        self.assertLess(theme.CHECK_STROKE_WIDTH, 1.5)
 
     def test_row_uses_designed_metrics_and_zero_gap(self) -> None:
         first = self.store.add("first")

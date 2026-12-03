@@ -184,13 +184,22 @@ class TopBar(QWidget):
 
         self._date_label = DateLabel(today_provider, self)
         self._clear_button = ClearButton(self)
+        self._right_inset = 0
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        layout.addWidget(self._date_label, 0)
-        layout.addStretch(1)
-        layout.addWidget(self._clear_button, 0)
+        self._layout = QHBoxLayout(self)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.setSpacing(0)
+        self._layout.addWidget(self._date_label, 0)
+        self._layout.addStretch(1)
+        self._layout.addWidget(self._clear_button, 0)
+
+    def set_right_inset(self, inset: int) -> None:
+        """让清空图标与列表删除图标保持同一竖列。"""
+        inset = max(0, int(inset))
+        if inset == self._right_inset:
+            return
+        self._right_inset = inset
+        self._layout.setContentsMargins(0, 0, inset, 0)
 
     @property
     def date_label(self) -> DateLabel:

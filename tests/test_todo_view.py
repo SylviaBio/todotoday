@@ -128,6 +128,26 @@ class TodoViewTest(unittest.TestCase):
         )
         self.assertEqual(top_bar.geometry().left(), self.input.geometry().left())
 
+    def test_clear_icon_aligns_with_row_delete_when_scrollbar_visible(self) -> None:
+        for index in range(30):
+            self.store.add(f"item {index}")
+        self.view.refresh()
+        QTest.qWait(30)
+        self.assertTrue(self.scroll.verticalScrollBar().isVisible())
+
+        button = self.view.clear_button
+        first_row = self._row_for(self.store.items()[0].id)
+        self.assertIsNotNone(first_row)
+        clear_center = button.mapTo(
+            self.view,
+            QPoint(button.width() // 2, 0),
+        ).x()
+        delete_center = first_row.delete_button.mapTo(
+            self.view,
+            QPoint(first_row.delete_button.width() // 2, 0),
+        ).x()
+        self.assertEqual(clear_center, delete_center)
+
     def test_minimum_size_keeps_list_and_input_visible(self) -> None:
         self.view.resize(280, 280)
         QApplication.processEvents()

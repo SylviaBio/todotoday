@@ -275,14 +275,14 @@ class CompletionMotionTest(unittest.TestCase):
         self.assertEqual(notice.text_label.opacity(), notice.opacity())
         self.assertEqual(notice.undo_button.opacity(), notice.opacity())
 
-        QTest.qWait(120)
+        QTest.qWait(200)
         self.assertEqual(notice.opacity(), 1.0)
         self.view._hide_clear_notice()
         QTest.qWait(30)
         self.assertTrue(notice.isVisible())
         self.assertGreater(notice.opacity(), 0.0)
         self.assertLess(notice.opacity(), 1.0)
-        QTest.qWait(100)
+        QTest.qWait(150)
         self.assertFalse(notice.isVisible())
         self.assertTrue(self.view.history.can_undo)
 

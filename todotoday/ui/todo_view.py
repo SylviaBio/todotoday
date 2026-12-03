@@ -205,6 +205,9 @@ class TodoView(QWidget):
         self._clear_button = self._top_bar.clear_button
         self._clear_button.clicked.connect(lambda: self._hide_clear_tip())
         self._clear_button.clicked.connect(self.clear_all)
+        self._scroll_area.verticalScrollBar().rangeChanged.connect(
+            lambda *_: self._sync_header_inset()
+        )
 
         self._clear_tip = HoverTip(self)
         self._clear_tip_timer = QTimer(self)
@@ -238,6 +241,7 @@ class TodoView(QWidget):
         super().showEvent(event)
         self._hover_timer.start()
         QTimer.singleShot(0, self._sync_delete_hover)
+        QTimer.singleShot(0, self._sync_header_inset)
 
     def hideEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
         self._hover_timer.stop()
@@ -258,6 +262,7 @@ class TodoView(QWidget):
         if getattr(self, "_clear_notice", None) is not None:
             if self._clear_notice.isVisible():
                 self._position_clear_notice()
+        QTimer.singleShot(0, self._sync_header_inset)
 
     def eventFilter(self, watched, event) -> bool:  # noqa: ANN001 - Qt 事件
         if (
@@ -352,6 +357,17 @@ class TodoView(QWidget):
         )
         self._clear_button.setEnabled(bool(items))
         self._hide_clear_tip()
+        QTimer.singleShot(0, self._sync_header_inset)
+
+    def _sync_header_inset(self) -> None:
+        bar = self._scroll_area.verticalScrollBar()
+        scrollbar_width = bar.width() if bar.isVisible() else 0
+        center_delta = (
+            theme.CLEAR_BUTTON_SIZE // 2 - theme.DELETE_SIZE // 2
+        )
+        self._top_bar.set_right_inset(
+            max(0, scrollbar_width - center_delta)
+        )
 
     def _settle_animations(self) -> None:
         """停止当前行动画并立即同步到最新真实状态。"""
@@ -443,7 +459,7 @@ class TodoView(QWidget):
         collapse.setStartValue(1.0)
         collapse.setEndValue(0.0)
         collapse.setDuration(theme.COMPLETE_COLLAPSE_MS)
-        collapse.setEasingCurve(QEasingCurve.Type.OutCubic)
+        collapse.setEasingCurve(QEasingCurve.Type.InOutCubic)
         collapse.valueChanged.connect(
             lambda value: row.setFixedHeight(
                 max(0, round(natural_height * float(value)))
@@ -655,6 +671,7 @@ class TodoView(QWidget):
     def _relayout_rows(self) -> None:
         self._list_layout.activate()
         self._list_content.adjustSize()
+        QTimer.singleShot(0, self._sync_header_inset)
 
     def _cancel_edit(self, item_id: str) -> None:
         self._settle_animations()
@@ -753,10 +770,12 @@ class TodoView(QWidget):
         self._clear_notice_timer.start()
 
     def _position_clear_notice(self) -> None:
-        width = self._input.width()
-        height = self._clear_notice.sizeHint().height()
+        preferred = self._clear_notice.sizeHint()
+        width = min(self._input.width(), preferred.width())
+        height = preferred.height()
+        x = self._input.x() + max(0, (self._input.width() - width) // 2)
         self._clear_notice.setGeometry(
-            self._input.x(),
+            x,
             self._input.y() - theme.NOTICE_GAP - height,
             width,
             height,
