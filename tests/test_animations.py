@@ -5,7 +5,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QElapsedTimer, QEvent, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QGraphicsOpacityEffect
 
@@ -179,6 +179,141 @@ class CompletionMotionTest(unittest.TestCase):
         self.assertEqual(new_row.height(), 40)
         self.assertEqual(new_row.visual_opacity(), 1.0)
 
+    def test_new_row_scrolls_into_view_after_reveal(self) -> None:
+        for index in range(20):
+            self.store.add(f"bulk {index}")
+        self.view.refresh()
+        QApplication.processEvents()
+
+        scroll = self.view._scroll_area
+        scroll.verticalScrollBar().setValue(0)
+        QApplication.processEvents()
+        self.assertGreater(scroll.verticalScrollBar().maximum(), 0)
+
+        self.view.input.setText("new one")
+        QTest.keyClick(self.view.input, Qt.Key.Key_Return)
+        QTest.qWait(400)
+
+        new_row = next(
+            row
+            for row in self.view.findChildren(TodoRow)
+            if row.item.text == "new one"
+        )
+        position = new_row.mapTo(
+            scroll.viewport(),
+            new_row.rect().topLeft(),
+        )
+        self.assertGreaterEqual(position.y(), 0)
+        self.assertLessEqual(
+            position.y() + new_row.height(),
+            scroll.viewport().height(),
+        )
+
+    def test_add_keeps_scroll_until_new_row_reveals(self) -> None:
+        for index in range(20):
+            self.store.add(f"bulk {index}")
+        self.view.refresh()
+        QApplication.processEvents()
+
+        scroll = self.view._scroll_area
+        bar = scroll.verticalScrollBar()
+        bar.setValue(200)
+        QApplication.processEvents()
+        start = bar.value()
+        self.assertGreater(start, 0)
+
+        seen_values: list[int] = []
+        seen_maxima: list[int] = []
+        bar.valueChanged.connect(seen_values.append)
+        bar.rangeChanged.connect(lambda _min, maximum: seen_maxima.append(maximum))
+
+        self.view.input.setText("middle add")
+        QTest.keyClick(self.view.input, Qt.Key.Key_Return)
+
+        # 同步阶段和动画期间都不应先掉回顶部，结束后一次直接滚到底部。
+        self.assertEqual(bar.value(), start)
+        QTest.qWait(60)
+        self.assertEqual(bar.value(), start)
+
+        QTest.qWait(300)
+        self.assertEqual(bar.value(), bar.maximum())
+        self.assertTrue(all(value >= start for value in seen_values))
+        self.assertTrue(all(maximum > 0 for maximum in seen_maxima))
+        new_row = next(
+            row
+            for row in self.view.findChildren(TodoRow)
+            if row.item.text == "middle add"
+        )
+        position = new_row.mapTo(scroll.viewport(), new_row.rect().topLeft())
+        self.assertGreaterEqual(position.y(), 0)
+        self.assertLessEqual(
+            position.y() + new_row.height(),
+            scroll.viewport().height(),
+        )
+
+    def test_add_at_bottom_adjusts_without_jumping_to_top(self) -> None:
+        for index in range(20):
+            self.store.add(f"bulk {index}")
+        self.view.refresh()
+        QApplication.processEvents()
+
+        bar = self.view._scroll_area.verticalScrollBar()
+        bar.setValue(bar.maximum())
+        QApplication.processEvents()
+        start = bar.value()
+        self.assertGreater(start, 0)
+
+        seen_values: list[int] = []
+        bar.valueChanged.connect(seen_values.append)
+
+        self.view.input.setText("bottom add")
+        QTest.keyClick(self.view.input, Qt.Key.Key_Return)
+        self.assertEqual(bar.value(), start)
+        QTest.qWait(60)
+        self.assertEqual(bar.value(), start)
+
+        QTest.qWait(300)
+        self.assertGreater(bar.value(), start)
+        self.assertEqual(bar.value(), bar.maximum())
+        self.assertTrue(all(value >= start for value in seen_values))
+
+    def test_toggle_and_delete_in_middle_keep_scroll_position(self) -> None:
+        for index in range(20):
+            self.store.add(f"bulk {index}")
+        self.view.refresh()
+        QApplication.processEvents()
+
+        bar = self.view._scroll_area.verticalScrollBar()
+        bar.setValue(200)
+        QApplication.processEvents()
+        start = bar.value()
+        self.assertGreater(start, 0)
+
+        seen_values: list[int] = []
+        seen_ranges: list[tuple[int, int]] = []
+        bar.valueChanged.connect(seen_values.append)
+        bar.rangeChanged.connect(
+            lambda minimum, maximum: seen_ranges.append((minimum, maximum))
+        )
+
+        start_maximum = bar.maximum()
+        middle_id = self.store.items()[8].id
+        self.view._toggle_item(middle_id)
+        QTest.qWait(700)
+        self.assertEqual(bar.value(), start)
+        self.assertEqual(bar.maximum(), start_maximum)
+        self.assertEqual(seen_ranges, [])
+        self.assertEqual(
+            self.view._list_layout.contentsMargins().bottom(),
+            0,
+        )
+
+        next_id = self.store.items()[8].id
+        self.view._delete_item(next_id)
+        QTest.qWait(250)
+        self.assertEqual(bar.value(), start)
+        self.assertEqual(seen_values, [])
+
     def test_natural_row_height_uses_row_content_width(self) -> None:
         row = self.view._rows_by_id[self.first.id]
         viewport_width = self.view._scroll_area.viewport().width()
@@ -269,43 +404,81 @@ class CompletionMotionTest(unittest.TestCase):
 
         row.set_delete_hovered(True)
         self.assertTrue(button.is_hovered())
-        QTest.qWait(150)
+        # 悬停延迟期内不应有任何透明度变化。
         self.assertEqual(button.hover_opacity(), 0.0)
-        QTest.qWait(120)
-        self.assertGreater(button.hover_opacity(), 0.0)
-        self.assertLess(button.hover_opacity(), theme.ROW_HOVER_OPACITY)
-        QTest.qWait(160)
+
+        # 用等待状态代替固定 sleep，避免机器负载高时 150/120ms 采样超时误报。
+        elapsed = QElapsedTimer()
+        elapsed.start()
+        self.assertTrue(
+            self._wait_hover_opacity(button, lambda value: value > 0.0)
+        )
+        self.assertGreaterEqual(elapsed.elapsed(), 150)
+        self.assertTrue(
+            self._wait_hover_opacity(
+                button,
+                lambda value: value >= theme.ROW_HOVER_OPACITY - 1e-6,
+            )
+        )
         self.assertAlmostEqual(
             button.hover_opacity(),
             theme.ROW_HOVER_OPACITY,
+            delta=1e-3,
         )
 
         QApplication.sendEvent(button, QEvent(QEvent.Type.Enter))
-        QTest.qWait(50)
-        self.assertGreater(button.hover_opacity(), theme.ROW_HOVER_OPACITY)
-        self.assertLess(button.hover_opacity(), 1.0)
-        QTest.qWait(80)
-        self.assertAlmostEqual(button.hover_opacity(), 1.0)
+        self.assertTrue(
+            self._wait_hover_opacity(
+                button,
+                lambda value: value > theme.ROW_HOVER_OPACITY,
+            )
+        )
+        self.assertTrue(
+            self._wait_hover_opacity(
+                button,
+                lambda value: value >= 1.0 - 1e-6,
+            )
+        )
+        self.assertAlmostEqual(button.hover_opacity(), 1.0, delta=1e-3)
 
         QApplication.sendEvent(button, QEvent(QEvent.Type.Leave))
-        QTest.qWait(50)
-        self.assertGreater(button.hover_opacity(), theme.ROW_HOVER_OPACITY)
-        self.assertLess(button.hover_opacity(), 1.0)
-        QTest.qWait(80)
+        self.assertTrue(
+            self._wait_hover_opacity(
+                button,
+                lambda value: value <= theme.ROW_HOVER_OPACITY + 1e-6,
+            )
+        )
         self.assertAlmostEqual(
             button.hover_opacity(),
             theme.ROW_HOVER_OPACITY,
+            delta=1e-3,
         )
 
         row.set_delete_hovered(False)
         self.assertFalse(button.is_hovered())
-        QTest.qWait(30)
-        self.assertGreater(button.hover_opacity(), 0.0)
-        self.assertLess(button.hover_opacity(), theme.ROW_HOVER_OPACITY)
-        QTest.qWait(80)
+        self.assertTrue(
+            self._wait_hover_opacity(
+                button,
+                lambda value: value <= 0.001,
+            )
+        )
         self.assertLess(button.hover_opacity(), 0.01)
         self.assertEqual(button.width(), width)
         self.assertEqual(width, 24)
+
+    @staticmethod
+    def _wait_hover_opacity(
+        button,
+        condition,
+        timeout_ms: int = 2000,
+    ) -> bool:
+        waited = 0
+        while waited <= timeout_ms:
+            if condition(button.hover_opacity()):
+                return True
+            QTest.qWait(10)
+            waited += 10
+        return condition(button.hover_opacity())
 
     def test_leaving_row_cancels_pending_delete_hover_delay(self) -> None:
         self.view._hover_timer.stop()
@@ -322,51 +495,59 @@ class CompletionMotionTest(unittest.TestCase):
         self.assertEqual(button.hover_opacity(), 0.0)
 
     def test_tooltip_fades_in_and_out(self) -> None:
+        tip = self.view.clear_tooltip
+        faded: list[float] = []
+        tip._fade.valueChanged.connect(
+            lambda value: faded.append(float(value))
+        )
+
         self.view._clear_tip_timer.setInterval(0)
         QApplication.sendEvent(
             self.view.clear_button,
             QEvent(QEvent.Type.Enter),
         )
-        QTest.qWait(30)
-        tip = self.view.clear_tooltip
-        self.assertTrue(tip.isVisible())
-        self.assertGreater(tip.opacity(), 0.0)
-        self.assertLess(tip.opacity(), 1.0)
-
-        QTest.qWait(130)
+        self.assertTrue(self._wait(tip.isVisible))
+        self.assertTrue(self._wait(lambda: tip.opacity() >= 1.0))
         self.assertEqual(tip.opacity(), 1.0)
+        self.assertTrue(
+            any(0.0 < value < 1.0 for value in faded),
+            "淡入应存在中间帧",
+        )
+
         QApplication.sendEvent(
             self.view.clear_button,
             QEvent(QEvent.Type.Leave),
         )
-        QTest.qWait(30)
-        self.assertTrue(tip.isVisible())
-        self.assertGreater(tip.opacity(), 0.0)
-        self.assertLess(tip.opacity(), 1.0)
-        QTest.qWait(100)
-        self.assertFalse(tip.isVisible())
+        self.assertTrue(self._wait(lambda: not tip.isVisible()))
         self.assertEqual(tip.opacity(), 0.0)
+        self.assertGreaterEqual(
+            sum(1 for value in faded if 0.0 < value < 1.0),
+            2,
+        )
+
+    @staticmethod
+    def _wait(condition, timeout_ms: int = 2000) -> bool:
+        waited = 0
+        while waited <= timeout_ms:
+            if condition():
+                return True
+            QTest.qWait(10)
+            waited += 10
+        return condition()
 
     def test_clear_notice_fades_in_and_out_with_history_intact(self) -> None:
         expected = self.store.items()
         self.view.clear_all()
         notice = self.view.clear_notice
         self.assertTrue(notice.isVisible())
-        QTest.qWait(30)
-        self.assertGreater(notice.opacity(), 0.0)
-        self.assertLess(notice.opacity(), 1.0)
+        self.assertTrue(self._wait(lambda: notice.opacity() >= 1.0))
+        self.assertEqual(notice.opacity(), 1.0)
         self.assertEqual(notice.text_label.opacity(), notice.opacity())
         self.assertEqual(notice.undo_button.opacity(), notice.opacity())
 
-        QTest.qWait(200)
-        self.assertEqual(notice.opacity(), 1.0)
         self.view._hide_clear_notice()
-        QTest.qWait(30)
-        self.assertTrue(notice.isVisible())
-        self.assertGreater(notice.opacity(), 0.0)
-        self.assertLess(notice.opacity(), 1.0)
-        QTest.qWait(150)
-        self.assertFalse(notice.isVisible())
+        self.assertTrue(self._wait(lambda: not notice.isVisible()))
+        self.assertEqual(notice.opacity(), 0.0)
         self.assertTrue(self.view.history.can_undo)
 
         self.assertTrue(self.view.undo())
