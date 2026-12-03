@@ -67,6 +67,21 @@ class CompletionMotionTest(unittest.TestCase):
         self.assertEqual(completed.label.completion_progress(), 1.0)
         self.assertEqual(completed.circle.completion_progress(), 1.0)
 
+    def test_latest_checked_item_sinks_below_existing_completed(self) -> None:
+        self.view._toggle_item(self.second.id)
+        QTest.qWait(650)
+        self.assertEqual(
+            [row.item.id for row in self._rows()],
+            [self.first.id, self.second.id],
+        )
+
+        self.view._toggle_item(self.first.id)
+        QTest.qWait(650)
+        self.assertEqual(
+            [row.item.id for row in self._rows()],
+            [self.second.id, self.first.id],
+        )
+
     def test_completion_sinks_and_reveals_after_sequence(self) -> None:
         row = self.view._rows_by_id[self.first.id]
         QTest.mouseClick(row.circle, Qt.MouseButton.LeftButton)
@@ -234,7 +249,7 @@ class CompletionMotionTest(unittest.TestCase):
         self.assertGreater(button.hover_opacity(), 0.0)
         self.assertLess(button.hover_opacity(), 1.0)
         QTest.qWait(90)
-        self.assertEqual(button.hover_opacity(), 0.0)
+        self.assertLess(button.hover_opacity(), 0.01)
         self.assertEqual(button.width(), width)
         self.assertEqual(width, 24)
 

@@ -144,6 +144,21 @@ class TodoStoreTest(unittest.TestCase):
         self.assertEqual(self._ids(), [a.id, b.id, c.id, d.id])
         self.assertEqual(self._reload().items(), self.store.items())
 
+    def test_latest_completed_sinks_to_bottom_and_survives_reload(self) -> None:
+        a = self.store.add("a")
+        b = self.store.add("b")
+        c = self.store.add("c")
+
+        self.store.set_completed(c.id, True)
+        self.assertEqual(self._ids(), [a.id, b.id, c.id])
+        self.store.set_completed(a.id, True)
+        self.assertEqual(self._ids(), [b.id, c.id, a.id])
+        self.assertEqual(self._reload().items(), self.store.items())
+
+        self.store.toggle_completed(b.id)
+        self.assertEqual(self._ids(), [c.id, a.id, b.id])
+        self.assertEqual(self._reload().items(), self.store.items())
+
     def test_delete_and_clear(self) -> None:
         first = self.store.add("a")
         second = self.store.add("b")

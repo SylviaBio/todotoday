@@ -38,10 +38,21 @@ class TodoStore:
     # ---- 查询 -----------------------------------------------------
 
     def items(self) -> list[TodoItem]:
-        """未完成在前、已完成在后；组内按创建时间升序。"""
+        """未完成在前、已完成在后。
+
+        未完成组按创建时间升序；已完成组按完成动作顺序排列，最近勾选的
+        条目沉到最底部。完成顺序记录在持久化的 ``_items`` 顺序中，不新增
+        schema 字段。
+        """
+        positions = {item.id: index for index, item in enumerate(self._items)}
         return sorted(
             self._items,
-            key=lambda item: (item.completed, _as_utc(item.created_at)),
+            key=lambda item: (
+                item.completed,
+                _as_utc(item.created_at)
+                if not item.completed
+                else positions[item.id],
+            ),
         )
 
     def get(self, item_id: str) -> TodoItem | None:
@@ -84,19 +95,23 @@ class TodoStore:
         if current.completed == completed:
             return current
         updated = replace(current, completed=completed)
-        self._commit(
-            self._items[:index] + [updated] + self._items[index + 1 :]
-        )
+        if completed:
+            items = self._items[:index] + self._items[index + 1 :] + [updated]
+        else:
+            items = self._items[:index] + [updated] + self._items[index + 1 :]
+        self._commit(items)
         return updated
 
     def toggle_completed(self, item_id: str) -> TodoItem:
         index = self._index_of(item_id)
-        updated = replace(
-            self._items[index], completed=not self._items[index].completed
-        )
-        self._commit(
-            self._items[:index] + [updated] + self._items[index + 1 :]
-        )
+        current = self._items[index]
+        completed = not current.completed
+        updated = replace(current, completed=completed)
+        if completed:
+            items = self._items[:index] + self._items[index + 1 :] + [updated]
+        else:
+            items = self._items[:index] + [updated] + self._items[index + 1 :]
+        self._commit(items)
         return updated
 
     def delete(self, item_id: str) -> None:
