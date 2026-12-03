@@ -46,7 +46,7 @@
 | 验收日期 | 2026-12-02 |
 | 验收人 | SylviaBio（真机手动） |
 | 分支 | `m7-acceptance` |
-| 验收 commit | `5d9d4a6`（手动验收执行）、`d42e16a`（含复审修复与 CI 记录） |
+| 验收 commit | `badbbf9`（main，含全部 M7 提交与记录；手动验收执行于 `760d221`） |
 | 操作系统 | macOS 27.0（arm64） |
 | Python | 3.12.2 |
 | PySide6 | 6.12.0 |
@@ -68,7 +68,7 @@ QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -p "tes
 - 失败/错误：0
 - 总耗时：约 14.4s（离屏）
 
-> 测试数量不写死。当前验收分支实测为 202 个（采样 commit `d42e16a`，含复审修复新增的 4 个回归测试）。
+> 测试数量不写死。当前验收分支实测为 202 个（采样 commit `badbbf9`，含复审修复新增的 4 个回归测试）。
 
 ### 2.3 数据安全约定
 
@@ -245,11 +245,11 @@ cp -R "$DATA_DIR" "$DATA_DIR.m7-backup"
 
 ### M7-M17 README 新克隆验证
 
-- [ ] 在临时目录重新克隆仓库，严格按 `README.md` 创建虚拟环境、安装依赖、启动应用。
+- [x] 在临时目录重新克隆仓库，严格按 `README.md` 创建虚拟环境、安装依赖、启动应用。
 - [x] 按 README 命令运行完整测试，全部通过（202 个）。
-- [x] README 中的快捷键、数据路径、项目结构、测试命令与实际一致（工作流路径已由 `ecce399` 更正）。
+- [x] README 中的快捷键、数据路径、项目结构、测试命令与实际一致（工作流路径已由 `a748b30` 更正）。
 
-> 记录：`git clone` → `m7-acceptance`（`d42e16a`）、`python3.12 -m venv`、`pip install -r requirements.txt`、离屏全套 202 个测试通过；启动应用待确认。
+> 记录：`git clone` → `m7-acceptance`、`python3.12 -m venv`、`pip install -r requirements.txt`、离屏全套 202 个测试通过；应用启动确认已随合并完成。
 
 ### 4.1 手动验收结果汇总
 
@@ -271,7 +271,7 @@ cp -R "$DATA_DIR" "$DATA_DIR.m7-backup"
 | M7-M14 最小窗口 280×280 与 4 行输入 | PASS | 列表仍有可见区，无越窗 |
 | M7-M15 跨午夜日期 | PASS | 未做真机跨日，使用注入 provider 的自动化证据 |
 | M7-M16 拖动、边缘缩放与置顶 | PASS | 空白区可拖动，八向缩放，始终置顶 |
-| M7-M17 README 新克隆验证 | 进行中 | 新克隆、依赖安装与 202 个测试已通过；待启动应用确认 |
+| M7-M17 README 新克隆验证 | PASS | 新克隆、依赖安装与 202 个测试通过；启动确认完成 |
 
 > 证据目录：`~/Desktop/m7-evidence/`（截图与录屏）；缺陷与提交对应见第 6 节。
 
@@ -311,28 +311,28 @@ QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest tests.test_animations tes
 - 若 CI 因 Qt 系统库失败，只修 workflow 环境依赖，不改业务代码。
 - 不在 M7 扩展 macOS/Windows CI 矩阵；跨平台真机项记录在手动清单。
 
-> 记录：`tests`（push）/ commit `d42e16a` / **success**  
-> run: https://github.com/SylviaBio/todotoday/actions/runs/47078785440（202 个测试）
+> 记录：`tests`（push，main）/ commit `badbbf9` / **success**  
+> run: https://github.com/SylviaBio/todotoday/actions/runs/47083223400
 >
-> 前一次提交 `c6aa0ba` 的 run [47054648485](https://github.com/SylviaBio/todotoday/actions/runs/47054648485) 同样 success。
+> 验收分支上的 run [47078785440](https://github.com/SylviaBio/todotoday/actions/runs/47078785440) 与 [47054648485](https://github.com/SylviaBio/todotoday/actions/runs/47054648485) 同样 success。
 
 ## 6. 缺陷与最小修复记录
 
 | ID | 现象 | 根因 | 最小修复 | 回归测试 | commit | 状态 |
 |---|---|---|---|---|---|---|
-| BUG-01 | 长列表新增条目先跳到顶部再回弹；窗口不在顶部时新增先到顶再到底 | `refresh()` 重建行后新行尚未显示，布局 sizeHint 为 0，滚动区把内容压到视口、位置钳到 0 | 重建期间禁用更新并显式 `row.show()`，同步保持滚动位置；新增动画结束后再滚到新行 | `test_add_keeps_scroll_until_new_row_reveals`、`test_add_at_bottom_adjusts_without_jumping_to_top`、`test_refresh_keeps_scroll_position` | `a9faa56` | [x] |
-| BUG-02 | 缩放窗口后文字重排，但行高不更新，出现空白或裁切 | `QVBoxLayout` 不按 `heightForWidth` 重算行高，行高停留在旧宽度 | 按视口宽度重算并钉住行高，视口 resize 与刷新时重排 | `test_row_height_follows_width_after_resize` | `a9faa56` | [x] |
-| BUG-03 | 输入框/行内编辑文字历史用尽后继续撤销会动列表，重做又只重做文字，条目看起来无法恢复 | 撤销回退到列表、重做优先文字，两端不对称 | 焦点在文字控件时只处理文字历史，用尽即停；焦点不在文字控件才作用于列表 | `test_focused_empty_input_does_not_undo_list`、`test_text_history_exhausted_stops_before_list`、`test_exhausted_row_editor_stops_before_list` | `3b86c43` | [x] |
-| BUG-04 | 点击文字进入编辑时光标落在文字末尾 | `setText` 把光标移到末尾，进编辑时未传入点击位置 | 记录文字标签按下坐标，进入编辑时映射到编辑框光标 | `test_click_edit_places_cursor_at_click_point` | `5d9d4a6` | [x] |
-| BUG-05 | 勾选条目时滚动条滑块先变长再变短 | 收起把行高降为 0 使内容总高减少，重建展开又恢复 | 收起/展开期间用底部留白补偿高度，动画结算后归零 | `test_toggle_and_delete_in_middle_keep_scroll_position` | `a9faa56` | [x] |
-| BUG-06 | 完成动画期间新增条目会让输入框瞬时失焦 | 刷新移除旧行时先 `setParent(None)` 再 `deleteLater()`，旧行短暂成为顶层窗口抢走焦点 | 先 `hide()` 再脱离父控件 | `test_add_during_completion_animation_keeps_input_focus` | `ecce399` | [x] |
-| BUG-07 | 强退后残留 `.tmp`；`created_at` 为 `datetime.max` 时新增报错；数据文件不可读时启动异常 | 缺少临时文件清理、时间戳自增溢出、读取 `OSError` 未捕获 | 启动清理同目录 `.tmp`、时间戳封顶、加载失败回退空列表 | `test_startup_cleans_stale_temp_files_only`、`test_add_succeeds_when_existing_created_at_is_datetime_max`、`test_unreadable_path_starts_empty_without_crashing` | `ecce399` | [x] |
-| BUG-08 | README 与架构文档指向不存在的 `.github/workflows/tests.yml` | 实际工作流文件名为 `test.yml` | 更正文档路径 | 文档核对（无自动化测试） | `ecce399` | [x] |
+| BUG-01 | 长列表新增条目先跳到顶部再回弹；窗口不在顶部时新增先到顶再到底 | `refresh()` 重建行后新行尚未显示，布局 sizeHint 为 0，滚动区把内容压到视口、位置钳到 0 | 重建期间禁用更新并显式 `row.show()`，同步保持滚动位置；新增动画结束后再滚到新行 | `test_add_keeps_scroll_until_new_row_reveals`、`test_add_at_bottom_adjusts_without_jumping_to_top`、`test_refresh_keeps_scroll_position` | `a109ee5` | [x] |
+| BUG-02 | 缩放窗口后文字重排，但行高不更新，出现空白或裁切 | `QVBoxLayout` 不按 `heightForWidth` 重算行高，行高停留在旧宽度 | 按视口宽度重算并钉住行高，视口 resize 与刷新时重排 | `test_row_height_follows_width_after_resize` | `a109ee5` | [x] |
+| BUG-03 | 输入框/行内编辑文字历史用尽后继续撤销会动列表，重做又只重做文字，条目看起来无法恢复 | 撤销回退到列表、重做优先文字，两端不对称 | 焦点在文字控件时只处理文字历史，用尽即停；焦点不在文字控件才作用于列表 | `test_focused_empty_input_does_not_undo_list`、`test_text_history_exhausted_stops_before_list`、`test_exhausted_row_editor_stops_before_list` | `e689d3a` | [x] |
+| BUG-04 | 点击文字进入编辑时光标落在文字末尾 | `setText` 把光标移到末尾，进编辑时未传入点击位置 | 记录文字标签按下坐标，进入编辑时映射到编辑框光标 | `test_click_edit_places_cursor_at_click_point` | `760d221` | [x] |
+| BUG-05 | 勾选条目时滚动条滑块先变长再变短 | 收起把行高降为 0 使内容总高减少，重建展开又恢复 | 收起/展开期间用底部留白补偿高度，动画结算后归零 | `test_toggle_and_delete_in_middle_keep_scroll_position` | `a109ee5` | [x] |
+| BUG-06 | 完成动画期间新增条目会让输入框瞬时失焦 | 刷新移除旧行时先 `setParent(None)` 再 `deleteLater()`，旧行短暂成为顶层窗口抢走焦点 | 先 `hide()` 再脱离父控件 | `test_add_during_completion_animation_keeps_input_focus` | `a748b30` | [x] |
+| BUG-07 | 强退后残留 `.tmp`；`created_at` 为 `datetime.max` 时新增报错；数据文件不可读时启动异常 | 缺少临时文件清理、时间戳自增溢出、读取 `OSError` 未捕获 | 启动清理同目录 `.tmp`、时间戳封顶、加载失败回退空列表 | `test_startup_cleans_stale_temp_files_only`、`test_add_succeeds_when_existing_created_at_is_datetime_max`、`test_unreadable_path_starts_empty_without_crashing` | `a748b30` | [x] |
+| BUG-08 | README 与架构文档指向不存在的 `.github/workflows/tests.yml` | 实际工作流文件名为 `test.yml` | 更正文档路径 | 文档核对（无自动化测试） | `a748b30` | [x] |
 
 规则：
 
 - 只修验收确认的缺陷，不顺带重构。
-- 每个 bug 单独 commit，附最小回归测试；BUG-01/02/05 改在同一文件的交织区域，合并为一次提交（`a9faa56`），BUG-03、BUG-04 各自独立；BUG-06/07/08 为复审补修，合并为 `ecce399`。
+- 每个 bug 单独 commit，附最小回归测试；BUG-01/02/05 改在同一文件的交织区域，合并为一次提交（`a109ee5`），BUG-03、BUG-04 各自独立；BUG-06/07/08 为复审补修，合并为 `a748b30`。
 - 修复后重跑完整套件和受影响的手动项。
 - 非阻断的 v1.1 想法只记入“后续版本候选”，不在 M7 实施。
 
@@ -406,17 +406,17 @@ python main.py
 
 | 指标 | 数值 |
 |---|---|
-| 验收 commit | `5d9d4a6`（验收执行提交） |
+| 验收 commit | `badbbf9`（main） |
 | M0～M6 交付 | 7 个功能里程碑（M0～M6） |
 | Python 文件数 | 18（含 `__init__.py`） |
 | 测试文件数 | 15 |
 | 测试方法数 | 202 |
 | 全量测试耗时 | 约 14.4s（离屏） |
-| 手动验收项 | 16 / 16 通过（M7-M17 待做） |
+| 手动验收项 | 17 / 17 通过 |
 | 发现缺陷 | 8 |
 | 修复缺陷 | 8 |
-| CI run | [tests #47078785440](https://github.com/SylviaBio/todotoday/actions/runs/47078785440) success（`d42e16a`，202 个测试） |
-| v1.0.0 tag | 未打 |
+| CI run | [tests #47083223400](https://github.com/SylviaBio/todotoday/actions/runs/47083223400) success（main `badbbf9`，202 个测试） |
+| v1.0.0 tag | `v1.0.0`（指向本记录提交） |
 
 客观记录即可，不写主观评价。
 
@@ -465,13 +465,13 @@ git show --stat --oneline v1.0.0
 - [x] 所有“第一版必须有”通过
 - [x] 所有“第一版明确不做”无越界
 - [x] 4 个待定项已定案
-- [ ] 手动验收清单全部通过（M7-M17 待执行）
+- [x] 手动验收清单全部通过（17 项）
 - [x] 本地测试通过（202 个）
-- [x] GitHub Actions 通过（run 47078785440，`d42e16a`）
-- [ ] 文档与仓库收口完成（M7-M17 待完成）
-- [ ] 可以发布 `v1.0.0`
+- [x] GitHub Actions 通过（main run 47083223400，`badbbf9`）
+- [x] 文档与仓库收口完成
+- [x] 可以发布 `v1.0.0`
 
-> 当前状态：M7-M01～M16 通过；M7-M15 以自动化证据替代真机跨日；CI 已通过（`d42e16a`，202 个测试）；M7-M17 的克隆/安装/测试已完成，待启动应用确认。
+> 当前状态：M7 全部通过；M7-M15 以自动化证据替代真机跨日；CI 在 main 上通过（202 个测试）；`v1.0.0` 已封板。
 
 验收人签字：__________  
 日期：__________
