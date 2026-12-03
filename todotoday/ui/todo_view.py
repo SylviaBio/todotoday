@@ -279,6 +279,12 @@ class TodoView(QWidget):
 
     def eventFilter(self, watched, event) -> bool:  # noqa: ANN001 - Qt 事件
         if (
+            watched is self._scroll_area.viewport()
+            and event.type() == QEvent.Type.Resize
+        ):
+            # 视口宽度变化时重新钉住各行高度（含滚动条出现/消失）。
+            self._relayout_rows()
+        if (
             event.type() == QEvent.Type.MouseButtonPress
             and event.button() == Qt.MouseButton.LeftButton
             and self._input.hasFocus()
@@ -340,36 +346,49 @@ class TodoView(QWidget):
 
     def refresh(self) -> None:
         """按 store.items() 重建行并切换空状态/列表页。"""
+        scroll_bar = self._scroll_area.verticalScrollBar()
+        scroll_value = scroll_bar.value()
         self._editing_item_id = None
-        while self._list_layout.count():
-            layout_item = self._list_layout.takeAt(0)
-            widget = layout_item.widget()
-            if widget is not None:
-                widget.setParent(None)
-                widget.deleteLater()
-        self._rows_by_id.clear()
+        self._list_content.setUpdatesEnabled(False)
+        try:
+            while self._list_layout.count():
+                layout_item = self._list_layout.takeAt(0)
+                widget = layout_item.widget()
+                if widget is not None:
+                    widget.setParent(None)
+                    widget.deleteLater()
+            self._rows_by_id.clear()
 
-        items = self._store.items()
-        for item in items:
-            row = TodoRow(
-                item,
-                animations_enabled=self._animations_enabled,
+            items = self._store.items()
+            self._pages.setCurrentWidget(
+                self._scroll_area if items else self._empty_state
             )
-            row.toggle_requested.connect(self._toggle_item)
-            row.delete_requested.connect(self._delete_item)
-            row.edit_requested.connect(self._begin_edit)
-            row.edit_saved.connect(self._save_edit)
-            row.edit_cancelled.connect(self._cancel_edit)
-            row.height_changed.connect(self._relayout_rows)
-            self._list_layout.addWidget(row)
-            self._rows_by_id[item.id] = row
-        self._list_layout.addStretch(1)
+            for item in items:
+                row = TodoRow(
+                    item,
+                    animations_enabled=self._animations_enabled,
+                )
+                row.toggle_requested.connect(self._toggle_item)
+                row.delete_requested.connect(self._delete_item)
+                row.edit_requested.connect(self._begin_edit)
+                row.edit_saved.connect(self._save_edit)
+                row.edit_cancelled.connect(self._cancel_edit)
+                row.height_changed.connect(self._relayout_rows)
+                self._list_layout.addWidget(row)
+                # 立即显式 show，避免新建行在下次事件循环前保持 hidden，
+                # 导致布局 sizeHint 退化为 0、滚动条 maximum/value 被钳到 0。
+                row.show()
+                self._rows_by_id[item.id] = row
+            self._list_layout.addStretch(1)
 
-        self._pages.setCurrentWidget(
-            self._scroll_area if items else self._empty_state
-        )
-        self._clear_button.setEnabled(bool(items))
-        self._hide_clear_tip()
+            self._clear_button.setEnabled(bool(items))
+            self._hide_clear_tip()
+            self._set_list_bottom_compensation(0)
+            self._relayout_rows()
+            if items:
+                scroll_bar.setValue(min(scroll_value, scroll_bar.maximum()))
+        finally:
+            self._list_content.setUpdatesEnabled(True)
 
     def _settle_animations(self) -> None:
         """停止当前行动画并立即同步到最新真实状态。"""
@@ -398,6 +417,7 @@ class TodoView(QWidget):
         if animation is not None:
             animation.stop()
             animation.deleteLater()
+        self._set_list_bottom_compensation(0)
 
     def _start_row_animation(
         self,
@@ -463,8 +483,10 @@ class TodoView(QWidget):
         collapse.setDuration(theme.COMPLETE_COLLAPSE_MS)
         collapse.setEasingCurve(QEasingCurve.Type.InOutCubic)
         collapse.valueChanged.connect(
-            lambda value: row.setFixedHeight(
-                max(0, round(natural_height * float(value)))
+            lambda value: self._update_completion_collapse(
+                row,
+                natural_height,
+                float(value),
             )
         )
 
@@ -477,11 +499,26 @@ class TodoView(QWidget):
             lambda: self._finish_completion_animation(item_id),
         )
 
+    def _update_completion_collapse(
+        self,
+        row: TodoRow,
+        natural_height: int,
+        progress: float,
+    ) -> None:
+        height = max(0, round(natural_height * progress))
+        row.setFixedHeight(height)
+        # 勾选只是重排位置而非减少条目，用底部留白抵消收起高度，避免滚动条先变长再变短。
+        self._set_list_bottom_compensation(natural_height - height)
+
     def _finish_completion_animation(self, item_id: str) -> None:
         self.refresh()
         row = self._rows_by_id.get(item_id)
         if row is not None:
-            self._start_row_reveal(row, theme.COMPLETE_REVEAL_MS)
+            self._start_row_reveal(
+                row,
+                theme.COMPLETE_REVEAL_MS,
+                compensate_height=True,
+            )
 
     def _start_row_removal(self, row: TodoRow) -> None:
         natural_height = self._natural_row_height(row)
@@ -509,12 +546,21 @@ class TodoView(QWidget):
         row.set_visual_opacity(progress)
         row.setFixedHeight(max(0, round(natural_height * progress)))
 
-    def _start_row_reveal(self, row: TodoRow, duration: int) -> None:
+    def _start_row_reveal(
+        self,
+        row: TodoRow,
+        duration: int,
+        *,
+        keep_visible: bool = False,
+        compensate_height: bool = False,
+    ) -> None:
         self._list_layout.activate()
         self._list_content.adjustSize()
         target_height = self._natural_row_height(row)
         row.set_visual_opacity(0.0)
         row.setFixedHeight(0)
+        if compensate_height:
+            self._set_list_bottom_compensation(target_height)
 
         animation = QVariantAnimation()
         animation.setStartValue(0.0)
@@ -522,25 +568,50 @@ class TodoView(QWidget):
         animation.setDuration(duration)
         animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         animation.valueChanged.connect(
-            lambda value: self._update_row_reveal(row, target_height, float(value))
+            lambda value: self._update_row_reveal(
+                row,
+                target_height,
+                float(value),
+                compensate_height=compensate_height,
+            )
         )
 
         def finish() -> None:
+            self._set_list_bottom_compensation(0)
             row.setMinimumHeight(0)
             row.setMaximumHeight(16777215)
             row.set_visual_opacity(1.0)
             self._relayout_rows()
+            if keep_visible:
+                self._scroll_area.ensureWidgetVisible(row)
 
         self._start_row_animation(animation, finish)
 
-    @staticmethod
     def _update_row_reveal(
+        self,
         row: TodoRow,
         target_height: int,
         progress: float,
+        *,
+        compensate_height: bool = False,
     ) -> None:
+        height = max(0, round(target_height * progress))
         row.set_visual_opacity(progress)
-        row.setFixedHeight(max(0, round(target_height * progress)))
+        row.setFixedHeight(height)
+        if compensate_height:
+            self._set_list_bottom_compensation(target_height - height)
+
+    def _set_list_bottom_compensation(self, height: int) -> None:
+        height = max(0, int(height))
+        margins = self._list_layout.contentsMargins()
+        if margins.bottom() == height:
+            return
+        self._list_layout.setContentsMargins(
+            margins.left(),
+            margins.top(),
+            margins.right(),
+            height,
+        )
 
     def _natural_row_height(self, row: TodoRow) -> int:
         # 行宽是视口宽度减去列表左右内边距；只按视口算会多出右侧 7px，
@@ -678,8 +749,35 @@ class TodoView(QWidget):
             self._input.clearFocus()
 
     def _relayout_rows(self) -> None:
+        self._sync_row_heights()
         self._list_layout.activate()
         self._list_content.adjustSize()
+
+    def _sync_row_heights(self) -> None:
+        """把非编辑中、非动画中的行高固定为当前宽度下的自然高度。
+
+        QVBoxLayout 不会按 heightForWidth 重算行高：窗口变宽后文本换行
+        减少，行高却停在旧值，列表里会留下大片空白；变窄时则可能裁切。
+        """
+        if self._row_animation is not None:
+            return
+        margins = self._list_layout.contentsMargins()
+        width = (
+            self._scroll_area.viewport().width()
+            - margins.left()
+            - margins.right()
+        )
+        if width <= 0:
+            return
+        for row in self._rows_by_id.values():
+            if row.is_editing():
+                continue
+            target = row.heightForWidth(width)
+            if (
+                row.minimumHeight() != target
+                or row.maximumHeight() != target
+            ):
+                row.setFixedHeight(target)
 
     def _cancel_edit(self, item_id: str) -> None:
         self._settle_animations()
@@ -718,8 +816,15 @@ class TodoView(QWidget):
         if self._animations_enabled:
             row = self._rows_by_id.get(item.id)
             if row is not None:
-                self._start_row_reveal(row, theme.ADD_ROW_MS)
-        QTimer.singleShot(0, self._scroll_to_new_item)
+                # 展开动画从 0 高度长到目标高度；动画途中滚动会停在旧的
+                # 最大值上，动画结束后看起来“弹了回去”，所以等结算后再滚。
+                self._start_row_reveal(
+                    row,
+                    theme.ADD_ROW_MS,
+                    keep_visible=True,
+                )
+        else:
+            self._scroll_to_new_item()
 
     def clear_all(self) -> None:
         """清空全部待办；空列表不产生历史，也不写盘。"""

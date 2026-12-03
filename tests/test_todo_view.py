@@ -295,6 +295,52 @@ class TodoViewTest(unittest.TestCase):
         QApplication.processEvents()
         self.assertFalse(self.scroll.horizontalScrollBar().isVisible())
 
+    def test_refresh_keeps_scroll_position(self) -> None:
+        for index in range(30):
+            self.store.add(f"item {index}")
+        self.view.refresh()
+        QApplication.processEvents()
+        bar = self.scroll.verticalScrollBar()
+        self.assertGreater(bar.maximum(), 0)
+        bar.setValue(120)
+        QApplication.processEvents()
+
+        seen_values: list[int] = []
+        bar.valueChanged.connect(seen_values.append)
+
+        self.view.refresh()
+        self.assertEqual(bar.value(), 120)
+        QApplication.processEvents()
+        self.assertEqual(bar.value(), 120)
+        self.assertGreater(bar.maximum(), 0)
+        self.assertEqual(seen_values, [])
+
+    def test_row_height_follows_width_after_resize(self) -> None:
+        item = self.store.add("很长的中文待办内容" * 30)
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._row_for(item.id)
+        self.assertIsNotNone(row)
+
+        heights = []
+        for width in (320, 620, 480, 280, 360):
+            self.view.resize(width, 420)
+            QApplication.processEvents()
+            self.assertEqual(
+                row.height(),
+                row.heightForWidth(row.width()),
+                msg=f"width={width}",
+            )
+            self.assertGreaterEqual(
+                row.height() + 1,
+                row.label.heightForWidth(row.label.width())
+                + 2 * theme.ROW_VERTICAL_PADDING,
+                msg=f"width={width}",
+            )
+            heights.append(row.height())
+
+        self.assertGreater(heights[0], heights[1])
+
     def test_many_items_scroll_and_input_stays_at_bottom(self) -> None:
         for index in range(30):
             self.store.add(f"item {index}")
