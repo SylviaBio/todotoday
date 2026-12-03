@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# 构建 macOS .app 与 .dmg（未签名/未公证，仅用于本地或内部安装）。
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+VERSION="${VERSION:-1.0.0}"
+export VERSION
+APP_NAME="TodoToday"
+DMG_NAME="${APP_NAME}-${VERSION}-macOS-$(uname -m).dmg"
+DIST="dist"
+BUILD="build"
+
+if [ -x ".venv/bin/python" ]; then
+  PYTHON=".venv/bin/python"
+else
+  PYTHON="${PYTHON:-python3.12}"
+fi
+
+"$PYTHON" -m pip install -q -r packaging/requirements-build.txt
+
+rm -rf "$BUILD" "$DIST"
+mkdir -p "$BUILD/pyinstaller-cache"
+export PYINSTALLER_CONFIG_DIR="$PWD/$BUILD/pyinstaller-cache"
+
+"$PYTHON" -m PyInstaller --noconfirm --clean packaging/TodoToday.spec
+
+STAGING="$BUILD/dmg"
+mkdir -p "$STAGING"
+cp -R "$DIST/$APP_NAME.app" "$STAGING/"
+ln -s /Applications "$STAGING/Applications"
+
+# 用 makehybrid + convert 生成 DMG：不挂载临时卷，沙箱/无 GUI 环境也能构建。
+RAW_DMG="$BUILD/$APP_NAME-raw.dmg"
+hdiutil makehybrid -hfs -hfs-volume-name "$APP_NAME" -o "$RAW_DMG" "$STAGING" >/dev/null
+hdiutil convert "$RAW_DMG" -format UDZO -o "$DIST/$DMG_NAME" >/dev/null
+
+echo "APP: $DIST/$APP_NAME.app"
+echo "DMG: $DIST/$DMG_NAME"
