@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QPointF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -33,6 +33,7 @@ class WrappingLabel(QWidget):
         self._completion_progress = 0.0
         self._opacity = 1.0
         self._pressed = False
+        self._click_position: QPoint | None = None
         policy = QSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Minimum,
@@ -132,9 +133,14 @@ class WrappingLabel(QWidget):
             y = margins.top() + line.y() + line.height() / 2.0
             painter.drawLine(QPointF(x, y), QPointF(x + width, y))
 
+    def last_click_position(self) -> QPoint | None:
+        """最近一次左键按下的本地坐标，用于行内编辑定位光标。"""
+        return self._click_position
+
     def mousePressEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
         if event.button() == Qt.MouseButton.LeftButton:
             self._pressed = True
+            self._click_position = event.position().toPoint()
             event.accept()
             return
         super().mousePressEvent(event)

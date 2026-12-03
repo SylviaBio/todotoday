@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import (
     QEasingCurve,
+    QPoint,
     QRectF,
     QSize,
     Qt,
@@ -369,6 +370,14 @@ class TodoEdit(AutoGrowingTextEdit):
     def mark_finished(self) -> None:
         self._finished = True
 
+    def place_cursor(self, point: QPoint) -> None:
+        """按点击位置放置光标；point 是文本控件的本地坐标。"""
+        offset = QPoint(
+            theme.EDIT_PADDING_HORIZONTAL + 1,
+            theme.EDIT_PADDING_VERTICAL + 1,
+        )
+        self.setTextCursor(self.cursorForPosition(point + offset))
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
@@ -560,10 +569,16 @@ class TodoRow(QWidget):
         self._editor.saveRequested.connect(self._on_editor_save)
         self._editor.cancelRequested.connect(self._on_editor_cancel)
         self._editor.heightChanged.connect(self._on_editor_height)
+        # 展示态行高被钉成固定值；进入编辑先放开，允许随行数增高。
+        self.setMinimumHeight(0)
+        self.setMaximumHeight(16777215)
         self._layout.activate()
         self.updateGeometry()
         self._sync_edit_height()
         self.height_changed.emit()
+        click_point = self._label.last_click_position()
+        if click_point is not None:
+            self._editor.place_cursor(click_point)
         self._editor.setFocus()
 
     def finish_edit(self) -> None:
