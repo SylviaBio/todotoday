@@ -60,25 +60,23 @@ class UndoRedoShortcuts(QObject):
 
     def _dispatch(self, *, undo: bool) -> None:
         editor = self._focused_editor()
-        if editor is not None:
-            editor.finish_undo_group()
-            document = editor.document()
+        if editor is None:
             if undo:
-                if document.isUndoAvailable():
-                    editor.undo()
-                    return
+                self._view.undo()
             else:
-                if document.isRedoAvailable():
-                    editor.redo()
-                    return
-                if document.isUndoAvailable():
-                    # 正在输入、尚无 redo：不要让 Ctrl+Shift+Z 误操作列表。
-                    return
+                self._view.redo()
+            return
 
+        # 焦点在输入框或行内编辑框时只处理文字历史；文字历史用尽就停在
+        # 这里，不再落到列表。否则一次多余的 Ctrl+Z 会删掉条目或整条回滚，
+        # 而重做又会先重做文字，列表改动看起来“恢复不了”。
+        editor.finish_undo_group()
+        document = editor.document()
         if undo:
-            self._view.undo()
-        else:
-            self._view.redo()
+            if document.isUndoAvailable():
+                editor.undo()
+        elif document.isRedoAvailable():
+            editor.redo()
 
     def _focused_editor(self) -> AutoGrowingTextEdit | None:
         widget = self._app.focusWidget()

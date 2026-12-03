@@ -60,15 +60,15 @@ macOS 使用 `Cmd`，Windows/Linux 使用 `Ctrl`。
 
 鼠标操作：点击圆圈完成/取消；点击文字编辑；悬停行尾显示删除 `×`；点击顶部垃圾桶清空全部。
 
-撤销/重做会优先作用于当前有文字历史的输入框或行内编辑框；没有文字历史时作用于待办列表。撤销历史只保存在本次运行内，重启后清空。
+撤销/重做作用于当前聚焦的输入框或行内编辑框；文字历史用尽即停止，不会连带撤销列表。要让快捷键作用于列表，先点击列表空白处或按 `Esc` 移开焦点。撤销历史只保存在本次运行内，重启后清空。
 
 ## 数据文件
 
-| 平台 | 默认路径 |
-|---|---|
-| macOS | `~/Library/Application Support/TodoToday/todos.json` |
-| Windows | `%APPDATA%\TodoToday\todos.json` |
-| Linux | `${XDG_DATA_HOME:-~/.local/share}/todotoday/todos.json` |
+| 平台      | 默认路径                                                    |
+| ------- | ------------------------------------------------------- |
+| macOS   | `~/Library/Application Support/TodoToday/todos.json`    |
+| Windows | `%APPDATA%\TodoToday\todos.json`                        |
+| Linux   | `${XDG_DATA_HOME:-~/.local/share}/todotoday/todos.json` |
 
 数据格式为 `{"version": 1, "items": [...]}`，每个条目包含 `id`、`text`、`completed`、`created_at`。写入使用同目录临时文件、`fsync` 和原子替换；如果 JSON 损坏，原文件会备份为 `.corrupt`（必要时 `.corrupt.N`），应用以空列表继续启动。
 
