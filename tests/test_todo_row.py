@@ -147,6 +147,40 @@ class TodoRowTest(unittest.TestCase):
         self.assertEqual(len(self.view.findChildren(TodoEdit)), 1)
         self.assertEqual(self.store.get(first.id).text, "first")
 
+    def test_click_edit_places_cursor_at_click_point(self) -> None:
+        item = self.store.add("hello world this is a long line")
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._row_for(item.id)
+
+        QTest.mouseClick(
+            row.label,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+            QPoint(3, 6),
+        )
+        QTest.qWait(20)
+        editor = self._row_for(item.id).editor
+        self.assertIsNotNone(editor)
+        self.assertLess(editor.textCursor().position(), 5)
+
+        QTest.keyClick(editor, Qt.Key.Key_Escape)
+        QTest.qWait(20)
+
+        row = self._row_for(item.id)
+        QTest.mouseClick(
+            row.label,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+            QPoint(70, 6),
+        )
+        QTest.qWait(20)
+        editor = self._row_for(item.id).editor
+        self.assertIsNotNone(editor)
+        position = editor.textCursor().position()
+        self.assertGreater(position, 3)
+        self.assertLess(position, len(editor.toPlainText()))
+
     def test_editor_uses_designed_style(self) -> None:
         item = self.store.add("style")
         self.view.refresh()
