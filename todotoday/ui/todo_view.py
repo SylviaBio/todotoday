@@ -26,6 +26,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
+    QHBoxLayout,
     QScrollArea,
     QSizePolicy,
     QStackedWidget,
@@ -177,7 +178,12 @@ class TodoView(QWidget):
         self._list_content = QWidget()
         self._list_content.setObjectName("todoListContent")
         self._list_layout = QVBoxLayout(self._list_content)
-        self._list_layout.setContentsMargins(0, 0, 0, 0)
+        self._list_layout.setContentsMargins(
+            0,
+            0,
+            theme.LIST_CONTENT_RIGHT_PADDING,
+            0,
+        )
         self._list_layout.setSpacing(0)
         self._scroll_area.setWidget(self._list_content)
         self._list_content.setAutoFillBackground(False)
@@ -202,7 +208,6 @@ class TodoView(QWidget):
         self._input.returnPressed.connect(self.add_current_text)
 
         self._top_bar = TopBar(parent=self)
-        self._top_bar.set_right_inset(theme.HEADER_RIGHT_INSET)
         self._clear_button = self._top_bar.clear_button
         self._clear_button.clicked.connect(lambda: self._hide_clear_tip())
         self._clear_button.clicked.connect(self.clear_all)
@@ -224,14 +229,26 @@ class TodoView(QWidget):
         self._input.heightChanged.connect(self._position_clear_notice)
         self._clear_notice.hide()
 
+        header_row = QHBoxLayout()
+        header_row.setContentsMargins(0, 0, 0, 0)
+        header_row.setSpacing(0)
+        header_row.addWidget(self._top_bar, 1)
+        header_row.addSpacing(theme.LIST_RIGHT_GUTTER)
+
+        input_row = QHBoxLayout()
+        input_row.setContentsMargins(0, 0, 0, 0)
+        input_row.setSpacing(0)
+        input_row.addWidget(self._input, 1)
+        input_row.addSpacing(theme.LIST_RIGHT_GUTTER)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(*theme.TODO_VIEW_MARGINS)
         layout.setSpacing(0)
-        layout.addWidget(self._top_bar, 0)
+        layout.addLayout(header_row)
         layout.addSpacing(theme.HEADER_LIST_GAP)
         layout.addWidget(self._pages, 1)
         layout.addSpacing(theme.LIST_INPUT_GAP)
-        layout.addWidget(self._input, 0)
+        layout.addLayout(input_row)
 
         self.refresh()
 

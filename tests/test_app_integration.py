@@ -6,7 +6,7 @@ from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QShortcut
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPlainTextEdit, QStackedWidget
@@ -90,11 +90,66 @@ class AppIntegrationTest(unittest.TestCase):
             (
                 self.window.CONTENT_MARGIN + margins.left(),
                 self.window.CONTENT_MARGIN + margins.top(),
-                self.window.CONTENT_MARGIN + margins.right(),
+                self.window.CONTENT_RIGHT_MARGIN + margins.right(),
                 self.window.CONTENT_MARGIN + margins.bottom(),
             ),
-            (20, 20, 20, 18),
+            (20, 20, 8, 18),
         )
+
+    def test_scrollbar_and_delete_columns_follow_designed_insets(self) -> None:
+        for index in range(30):
+            self.store.add(f"item {index}")
+        self.window.show()
+        view = self.window.content_widget()
+        view.refresh()
+        QTest.qWait(30)
+
+        scroll = view._scroll_area
+        self.assertEqual(
+            self.window.width()
+            - scroll.mapTo(
+                self.window,
+                QPoint(scroll.width(), 0),
+            ).x(),
+            8,
+        )
+        self.assertEqual(
+            self.window.width()
+            - view.top_bar.mapTo(
+                self.window,
+                QPoint(view.top_bar.width(), 0),
+            ).x(),
+            20,
+        )
+        self.assertEqual(
+            self.window.width()
+            - view.input.mapTo(
+                self.window,
+                QPoint(view.input.width(), 0),
+            ).x(),
+            20,
+        )
+
+        first = self.store.items()[0]
+        row = view._rows_by_id[first.id]
+        self.assertEqual(
+            self.window.width()
+            - row.delete_button.mapTo(
+                self.window,
+                QPoint(row.delete_button.width(), 0),
+            ).x(),
+            20,
+        )
+        icon = view.clear_button.icon_rect()
+        clear_center = view.clear_button.mapTo(
+            self.window,
+            QPoint(round(icon.center().x()), 0),
+        ).x()
+        delete_center = row.delete_button.mapTo(
+            self.window,
+            QPoint(row.delete_button.width() // 2, 0),
+        ).x()
+        self.assertEqual(clear_center, delete_center)
 
     def test_minimum_window_keeps_list_and_input_visible(self) -> None:
         self.window.resize(280, 280)

@@ -15,6 +15,7 @@ class EmptyStateWidget(QWidget):
     LINE_SPACING = theme.EMPTY_LINE_SPACING
     VERTICAL_MARGIN = theme.EMPTY_LINE_TOP_MARGIN
     HORIZONTAL_MARGIN = 0
+    RIGHT_MARGIN = theme.EMPTY_STATE_RIGHT_MARGIN
     LINE_COLOR = theme.EMPTY_LINE
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -46,7 +47,7 @@ class EmptyStateWidget(QWidget):
         painter.setPen(pen)
 
         left = self.HORIZONTAL_MARGIN
-        right = width - self.HORIZONTAL_MARGIN
+        right = width - self.RIGHT_MARGIN
         if right <= left:
             return
         y = self.VERTICAL_MARGIN
