@@ -1,9 +1,133 @@
 # TodoToday
-TodoToday:一个替你做好了所有排版决定的、好看的桌面待办浮窗
 
-技术栈：Python + PySide6
+一个替你做好了所有排版决定的、好看的桌面待办浮窗。随手记一条，做完点掉，数据自动保存在本地。
 
-当前状态：开发中，处于 M7
+TodoToday 使用 Python 3.12 + PySide6 6.12，无服务端、无账号、无网络请求；窗口无边框、始终置顶，支持拖动和四边四角缩放。
+
+## 核心功能
+
+- 在底部输入框写一条待办，按 `Enter` 添加；支持 1～4 行多行输入。
+- 点击条目文字直接修改；`Enter` 保存，`Cmd/Ctrl+Enter` 换行，`Esc` 取消。
+- 点击左侧圆圈标记完成：文字变淡、加删除线，最新完成的条目沉到列表最底部；再点取消。
+- 鼠标悬停条目尾部显示 `×`，点击删除；无论完成与否都可删除。
+- 顶部垃圾桶一键清空全部，清空后可用胶囊提示条的“撤销”或 `Cmd/Ctrl+Z` 恢复。
+- 覆盖添加、修改、勾选、删除、清空的 50 步内存撤销/重做。
+- 每次改动立即原子写盘；正常退出或强制退出后，重新打开数据仍在。
+- 长文本自动换行，长列表可滚动；空列表显示淡横线空状态。
+- 窗口默认 320×420，最小 280×280，始终显示在其他窗口之上。
+
+## 环境要求
+
+- Python 3.12
+- PySide6 6.12（版本固定在 `requirements.txt`）
+- macOS、Windows 或 Linux
+
+macOS 是主要开发与视觉验收环境；Windows/Linux 使用同一套 Qt 代码，数据路径分支有自动化测试覆盖。
+
+## 本地启动
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python main.py
+```
+
+Windows PowerShell：
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python main.py
+```
+
+首次启动时会在对应平台的数据目录创建 `todos.json`。
+
+## 快捷键
+
+macOS 使用 `Cmd`，Windows/Linux 使用 `Ctrl`。
+
+| 快捷键 | 作用 |
+|---|---|
+| `Enter` | 提交输入框 / 保存行内编辑 |
+| `Cmd/Ctrl+Enter` | 输入框或行内编辑换行 |
+| `Esc` | 清空输入并失焦 / 取消行内编辑（不退出应用） |
+| `Cmd/Ctrl+Z` | 撤销文字输入或列表操作 |
+| `Cmd/Ctrl+Shift+Z` | 重做 |
+| `Cmd/Ctrl+Y` | 重做 |
+| `Cmd/Ctrl+Q` | 退出应用 |
+
+鼠标操作：点击圆圈完成/取消；点击文字编辑；悬停行尾显示删除 `×`；点击顶部垃圾桶清空全部。
+
+撤销/重做会优先作用于当前有文字历史的输入框或行内编辑框；没有文字历史时作用于待办列表。撤销历史只保存在本次运行内，重启后清空。
+
+## 数据文件
+
+| 平台 | 默认路径 |
+|---|---|
+| macOS | `~/Library/Application Support/TodoToday/todos.json` |
+| Windows | `%APPDATA%\TodoToday\todos.json` |
+| Linux | `${XDG_DATA_HOME:-~/.local/share}/todotoday/todos.json` |
+
+数据格式为 `{"version": 1, "items": [...]}`，每个条目包含 `id`、`text`、`completed`、`created_at`。写入使用同目录临时文件、`fsync` 和原子替换；如果 JSON 损坏，原文件会备份为 `.corrupt`（必要时 `.corrupt.N`），应用以空列表继续启动。
+
+## 运行测试
+
+macOS / Linux：
+
+```bash
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -p "test_*.py" -v
+```
+
+Windows PowerShell：
+
+```powershell
+$env:QT_QPA_PLATFORM="offscreen"
+.venv\Scripts\python -m unittest discover -s tests -p "test_*.py" -v
+```
+
+测试使用标准库 `unittest` 和临时目录，不会读写真实待办数据。GitHub Actions 工作流见 `.github/workflows/tests.yml`。
+
+## 项目结构
+
+```text
+main.py                    启动入口
+todotoday/
+  app.py                   QApplication、主窗口、快捷键组装
+  data/                    模型、JSON 持久化、跨平台路径
+  ui/
+    floating_window.py     无边框置顶浮窗外壳
+    todo_view.py           列表、输入框、顶部栏、浮层和动效控制
+    top_bar.py             日期与清空按钮
+    todo_row.py            单条待办行、圆圈、删除按钮
+    wrapping_label.py      自绘换行文本
+    multiline_edit.py      自动增高/按词撤销的编辑控件
+    empty_state.py         空状态横线
+    overlays.py            悬停提示与清空提示条
+    theme.py               颜色、字体、尺寸与滚动条样式
+    undo_history.py        内存撤销/重做双栈
+    undo_shortcuts.py      撤销/重做焦点仲裁
+tests/                     标准库 unittest
+docs/                      需求、架构与里程碑文档
+```
+
+## 文档
+
+- [需求一页纸](docs/requirements.md)
+- [架构](docs/architecture.md)
+- [M1 窗口外壳](docs/m1-window-shell.md)
+- [M2 数据层](docs/m2-data-layer.md)
+- [M3 列表界面](docs/m3-list-view.md)
+- [M4 交互](docs/m4-interactions.md)
+- [M5 撤销与清空](docs/m5-undo-clear.md)
+- [M6 视觉打磨](docs/m6-ui-design.md)
+- [M7 整体验收](docs/m7-acceptance.md)
+
+## 里程碑
+
+当前状态：开发中，处于 M7（整体验收与 v1.0 封板）
+
 - [x] M0 搭环境：Python 虚拟环境、安装 PySide6、建立 Git 仓库，把需求一页纸放进仓库
 - [x] M1 空壳实验：无边框小窗口，可拖动、可拖边缘调整大小、显示在所有窗口之上
 - [x] M2 数据层：条目模型 + 自动保存到本地文件（暂无界面）
