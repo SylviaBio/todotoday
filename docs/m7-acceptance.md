@@ -311,6 +311,9 @@ QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest tests.test_animations tes
 - 若 CI 因 Qt 系统库失败，只修 workflow 环境依赖，不改业务代码。
 - 不在 M7 扩展 macOS/Windows CI 矩阵；跨平台真机项记录在手动清单。
 
+> 记录：`tests`（push）/ commit `c6aa0ba` / **success**  
+> run: https://github.com/SylviaBio/todotoday/actions/runs/47054648485（2026-12-03T07:02:04Z）
+
 ## 6. 缺陷与最小修复记录
 
 | ID | 现象 | 根因 | 最小修复 | 回归测试 | commit | 状态 |
@@ -407,7 +410,7 @@ python main.py
 | 手动验收项 | 16 / 16 通过（M7-M17 待做） |
 | 发现缺陷 | 5 |
 | 修复缺陷 | 5 |
-| CI run | 待填（推送分支后查看 GitHub Actions） |
+| CI run | [tests #47054648485](https://github.com/SylviaBio/todotoday/actions/runs/47054648485) success（`c6aa0ba`，push） |
 | v1.0.0 tag | 未打 |
 
 客观记录即可，不写主观评价。
@@ -459,11 +462,11 @@ git show --stat --oneline v1.0.0
 - [x] 4 个待定项已定案
 - [ ] 手动验收清单全部通过（M7-M17 待执行）
 - [x] 本地测试通过（198 个）
-- [ ] GitHub Actions 通过（推送后确认）
-- [ ] 文档与仓库收口完成（M7-M17 与 CI 待完成）
+- [x] GitHub Actions 通过（run 47054648485，`c6aa0ba`）
+- [ ] 文档与仓库收口完成（M7-M17 待完成）
 - [ ] 可以发布 `v1.0.0`
 
-> 当前状态：M7-M01～M16 通过；M7-M15 以自动化证据替代真机跨日；M7-M17 与 CI 待完成。
+> 当前状态：M7-M01～M16 通过；M7-M15 以自动化证据替代真机跨日；CI 已通过（`c6aa0ba`）；M7-M17 待完成。
 
 验收人签字：__________  
 日期：__________
