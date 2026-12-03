@@ -18,6 +18,12 @@ class ThemeTest(unittest.TestCase):
         self.assertEqual(font.pixelSize(), 16)
         self.assertEqual(font.weight(), QFont.Weight.Normal)
 
+    def test_item_text_is_softer_than_the_shared_primary_text(self) -> None:
+        self.assertGreater(
+            theme.TEXT_ITEM.lightness(),
+            theme.TEXT_PRIMARY.lightness(),
+        )
+
     def test_medium_weight_is_available_for_date_and_notice(self) -> None:
         font = theme.font_for(
             theme.FONT_SIZE_DATE,

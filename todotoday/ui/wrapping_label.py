@@ -115,7 +115,7 @@ class WrappingLabel(QWidget):
         painter.setOpacity(self._opacity)
         progress = self._completion_progress
         painter.setPen(
-            _mix_color(theme.TEXT_PRIMARY, theme.TEXT_COMPLETED, progress)
+            _mix_color(theme.TEXT_ITEM, theme.TEXT_COMPLETED, progress)
         )
         layout.draw(painter, QPointF(margins.left(), margins.top()))
 

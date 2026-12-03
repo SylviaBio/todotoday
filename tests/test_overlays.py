@@ -145,8 +145,13 @@ class ClearNoticeTest(unittest.TestCase):
         self.assertTrue(notice.isVisible())
 
         input_geometry = self.view.input.geometry()
-        self.assertEqual(notice.x(), input_geometry.x())
-        self.assertEqual(notice.width(), input_geometry.width())
+        self.assertLess(notice.width(), input_geometry.width())
+        self.assertEqual(notice.width(), notice.sizeHint().width())
+        self.assertEqual(
+            notice.x(),
+            input_geometry.x()
+            + (input_geometry.width() - notice.width()) // 2,
+        )
         self.assertEqual(
             input_geometry.y() - (notice.y() + notice.height()),
             theme.NOTICE_GAP,
@@ -237,7 +242,12 @@ class ClearNoticeTest(unittest.TestCase):
         notice = self.view.clear_notice
         input_geometry = self.view.input.geometry()
         self.assertTrue(notice.isVisible())
-        self.assertEqual(notice.width(), input_geometry.width())
+        self.assertLess(notice.width(), input_geometry.width())
+        self.assertEqual(
+            notice.x(),
+            input_geometry.x()
+            + (input_geometry.width() - notice.width()) // 2,
+        )
         self.assertEqual(
             input_geometry.y() - (notice.y() + notice.height()),
             theme.NOTICE_GAP,
@@ -246,9 +256,11 @@ class ClearNoticeTest(unittest.TestCase):
 
         self.view.resize(320, 420)
         QApplication.processEvents()
+        resized_input = self.view.input.geometry()
         self.assertEqual(
-            notice.width(),
-            self.view.input.geometry().width(),
+            notice.x(),
+            resized_input.x()
+            + (resized_input.width() - notice.width()) // 2,
         )
         self.assertTrue(self.view.rect().contains(notice.geometry()))
 

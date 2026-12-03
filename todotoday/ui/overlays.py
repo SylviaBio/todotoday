@@ -231,7 +231,7 @@ class ClearNotice(QWidget):
         self._opacity = 0.0
         self._fade_target = 0.0
         self._fade = QVariantAnimation(self)
-        self._fade.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._fade.setEasingCurve(QEasingCurve.Type.InOutCubic)
         self._fade.valueChanged.connect(
             lambda value: self.set_opacity(float(value))
         )
@@ -252,7 +252,7 @@ class ClearNotice(QWidget):
         )
         layout.setSpacing(0)
         layout.addWidget(self._label, 0)
-        layout.addStretch(1)
+        layout.addSpacing(theme.NOTICE_CONTENT_GAP)
         layout.addWidget(self._undo_button, 0)
 
     @property
@@ -283,7 +283,7 @@ class ClearNotice(QWidget):
             self._fade.stop()
             self.set_opacity(1.0)
             return
-        self._run_fade(1.0, theme.OVERLAY_IN_MS)
+        self._run_fade(1.0, theme.NOTICE_FADE_IN_MS)
 
     def fade_out(self, animated: bool = True) -> None:
         self._fade_target = 0.0
@@ -294,7 +294,7 @@ class ClearNotice(QWidget):
             return
         if not self.isVisible():
             return
-        self._run_fade(0.0, theme.OVERLAY_OUT_MS)
+        self._run_fade(0.0, theme.NOTICE_FADE_OUT_MS)
 
     def finish_animation(self) -> None:
         self._fade.stop()
@@ -319,8 +319,9 @@ class ClearNotice(QWidget):
         painter.setOpacity(self._opacity)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(theme.ACCENT_DARK)
+        radius = min(self.width(), self.height()) / 2.0
         painter.drawRoundedRect(
             QRectF(self.rect()),
-            theme.NOTICE_RADIUS,
-            theme.NOTICE_RADIUS,
+            radius,
+            radius,
         )
