@@ -4,6 +4,19 @@
 
 TodoToday 使用 Python 3.12 + PySide6 6.12，无服务端、无账号、无网络请求；窗口无边框、始终置顶，支持拖动和四边四角缩放。
 
+## 安装
+
+从 [Releases v1.0.0](https://github.com/SylviaBio/todotoday/releases/tag/v1.0.0) 下载安装包：
+
+| 平台 | 安装包 |
+|---|---|
+| macOS（Apple Silicon） | [TodoToday-1.0.0-macOS-arm64.dmg](https://github.com/SylviaBio/todotoday/releases/download/v1.0.0/TodoToday-1.0.0-macOS-arm64.dmg) |
+| Windows（x64） | [TodoToday-1.0.0-windows-x64-setup.exe](https://github.com/SylviaBio/todotoday/releases/download/v1.0.0/TodoToday-1.0.0-windows-x64-setup.exe) |
+
+macOS：打开 DMG，把 `TodoToday` 拖入 `Applications`。Windows：运行安装程序，按向导完成。
+
+安装包未签名：macOS 首次打开需右键 → 打开；Windows 若出现 SmartScreen 提示，选择“仍要运行”。
+
 ## 核心功能
 
 - 在底部输入框写一条待办，按 `Enter` 添加；支持 1～4 行多行输入。
