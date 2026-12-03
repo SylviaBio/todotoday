@@ -543,7 +543,14 @@ class TodoView(QWidget):
         row.setFixedHeight(max(0, round(target_height * progress)))
 
     def _natural_row_height(self, row: TodoRow) -> int:
-        width = self._scroll_area.viewport().width()
+        # 行宽是视口宽度减去列表左右内边距；只按视口算会多出右侧 7px，
+        # 文本刚好卡在换行临界点时，动画结束重排会跳一行。
+        margins = self._list_layout.contentsMargins()
+        width = (
+            self._scroll_area.viewport().width()
+            - margins.left()
+            - margins.right()
+        )
         if width <= 0:
             width = row.width()
         return max(1, row.heightForWidth(max(1, width)))
