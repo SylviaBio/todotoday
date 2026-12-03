@@ -13,7 +13,7 @@ if (-not (Test-Path $Python)) { $Python = "python" }
 & $Python -m pip install -q -r packaging\requirements-build.txt
 
 Remove-Item -Recurse -Force build, $Dist -ErrorAction SilentlyContinue
-& $Python -m PyInstaller --noconfirm --clean packaging\TodoToday.spec
+& $Python -m PyInstaller --noconfirm --clean --windowed --name $AppName --collect-submodules todotoday main.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller 失败（exit $LASTEXITCODE）" }
 
 $IsccCandidates = @(
