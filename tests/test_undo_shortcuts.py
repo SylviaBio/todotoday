@@ -12,7 +12,6 @@ from PySide6.QtWidgets import QApplication
 
 from todotoday.app import create_main_window, install_shortcuts
 from todotoday.data import TodoStore
-from todotoday.ui.empty_state import EmptyStateWidget
 from todotoday.ui.todo_row import TodoEdit, TodoRow
 from todotoday.ui.todo_view import TodoView
 
@@ -69,28 +68,41 @@ class UndoRedoShortcutsTest(unittest.TestCase):
         )
         QTest.qWait(20)
 
-    def test_after_add_empty_input_undoes_and_redoes_list(self) -> None:
+    def test_focused_empty_input_does_not_undo_list(self) -> None:
         self._add("one")
         self.assertTrue(self.input.hasFocus())
         self.assertFalse(self.input.document().isUndoAvailable())
         self.assertFalse(self.input.document().isRedoAvailable())
 
+        # 焦点在空输入框：文字历史为空就停下，不动列表。
         self._undo()
+        self.assertEqual([item.text for item in self.store.items()], ["one"])
+        self.assertFalse(self.view.history.can_redo)
+
+        # 移开焦点后才由列表撤销。
+        self.input.clearFocus()
+        self.window.setFocus()
+        QApplication.processEvents()
+        self._undo(self.window)
         self.assertEqual(self.store.items(), [])
         self.assertTrue(self.view.history.can_redo)
 
-        self._redo_with_y()
+        self._redo_with_y(self.window)
         self.assertEqual([item.text for item in self.store.items()], ["one"])
 
     def test_both_redo_keys_work_for_list(self) -> None:
         self._add("one")
-        self._undo()
-        self._redo_with_shift()
+        self.input.clearFocus()
+        self.window.setFocus()
+        QApplication.processEvents()
+
+        self._undo(self.window)
+        self._redo_with_shift(self.window)
         self.assertEqual([item.text for item in self.store.items()], ["one"])
 
-        self._undo()
+        self._undo(self.window)
         self.assertEqual(self.store.items(), [])
-        self._redo_with_y()
+        self._redo_with_y(self.window)
         self.assertEqual([item.text for item in self.store.items()], ["one"])
 
     def test_typing_in_input_undoes_text_not_list(self) -> None:
@@ -139,13 +151,47 @@ class UndoRedoShortcutsTest(unittest.TestCase):
         QTest.qWait(20)
         self.assertEqual(self.store.items()[0].text, "one")
 
+    def test_exhausted_row_editor_stops_before_list(self) -> None:
+        self._add("one")
+        row = self.view.findChildren(TodoRow)[0]
+        QTest.mouseClick(row.label, Qt.MouseButton.LeftButton)
+        QTest.qWait(20)
+        row = self.view.findChildren(TodoRow)[0]
+        editor = row.editor
+        self.assertIsInstance(editor, TodoEdit)
+
+        QTest.keyClicks(editor, " more")
+        QTest.qWait(20)
+        self._undo(editor)
+        self.assertEqual(editor.text(), "one")
+
+        # 编辑框文字历史用尽：不能把整条条目回滚。
+        self._undo(editor)
+        self.assertEqual(editor.text(), "one")
+        self.assertEqual(
+            [item.text for item in self.store.items()],
+            ["one"],
+        )
+
+        QTest.keyClick(editor, Qt.Key.Key_Escape)
+        QTest.qWait(20)
+        self.assertEqual(
+            [item.text for item in self.store.items()],
+            ["one"],
+        )
+
     def test_editor_history_blocks_list_redo_while_typing(self) -> None:
         self._add("one")
         self._add("two")
-        self._undo()
+        self.input.clearFocus()
+        self.window.setFocus()
+        QApplication.processEvents()
+        self._undo(self.window)
         self.assertEqual([item.text for item in self.store.items()], ["one"])
         self.assertTrue(self.view.history.can_redo)
 
+        self.input.setFocus()
+        QApplication.processEvents()
         QTest.keyClicks(self.input, "draft")
         QTest.qWait(20)
         self._redo_with_shift()
@@ -228,7 +274,7 @@ class UndoRedoShortcutsTest(unittest.TestCase):
         self._redo_with_y(self.window)
         self.assertEqual(self.store.items(), [])
 
-    def test_undo_falls_back_to_list_after_text_history_exhausted(self) -> None:
+    def test_text_history_exhausted_stops_before_list(self) -> None:
         self._add("item")
         QTest.keyClicks(self.input, "1")
         QTest.qWait(20)
@@ -239,17 +285,20 @@ class UndoRedoShortcutsTest(unittest.TestCase):
         self.assertFalse(self.input.document().isUndoAvailable())
         self.assertEqual(len(self.store.items()), 1)
 
+        # 文字历史用尽：再撤销也不能删掉列表条目。
         self._undo()
-        self.assertEqual(self.store.items(), [])
-
-        empty = self.view.findChild(EmptyStateWidget)
-        self.assertIsNotNone(empty)
-        QTest.mouseClick(
-            empty,
-            Qt.MouseButton.LeftButton,
+        self.assertEqual(
+            [item.text for item in self.store.items()],
+            ["item"],
         )
-        QTest.qWait(20)
-        self.assertFalse(self.input.hasFocus())
+        self.assertFalse(self.view.history.can_redo)
+
+        # 移开焦点后，撤销才落到列表。
+        self.input.clearFocus()
+        self.window.setFocus()
+        QApplication.processEvents()
+        self._undo(self.window)
+        self.assertEqual(self.store.items(), [])
 
         self._redo_with_y(self.window)
         self.assertEqual(
