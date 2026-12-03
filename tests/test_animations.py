@@ -384,6 +384,34 @@ class CompletionMotionTest(unittest.TestCase):
             [40, 40, 40, 40],
         )
 
+    def test_add_during_completion_animation_keeps_input_focus(self) -> None:
+        row = self.view._rows_by_id[self.first.id]
+        QTest.mouseClick(row.circle, Qt.MouseButton.LeftButton)
+        QTest.qWait(100)
+        self.assertTrue(self.view.row_animation_active)
+
+        self.view.input.setFocus()
+        QApplication.processEvents()
+        self.assertIs(QApplication.focusWidget(), self.view.input)
+
+        self.view.input.setText("third")
+        QTest.keyClick(self.view.input, Qt.Key.Key_Return)
+        self.assertIs(QApplication.focusWidget(), self.view.input)
+        QTest.qWait(50)
+        self.assertIs(QApplication.focusWidget(), self.view.input)
+
+        # 动画期间连续回车也应保持输入框焦点，便于连续录入。
+        self.view.input.setText("fourth")
+        QTest.keyClick(self.view.input, Qt.Key.Key_Return)
+        QTest.qWait(50)
+        self.assertIs(QApplication.focusWidget(), self.view.input)
+        QTest.qWait(200)
+        self.assertIs(QApplication.focusWidget(), self.view.input)
+        self.assertEqual(
+            [item.text for item in self.store.items()],
+            ["second", "third", "fourth", "first"],
+        )
+
     def test_delete_undo_interrupts_and_restores(self) -> None:
         row = self.view._rows_by_id[self.first.id]
         row.set_delete_hovered(True)

@@ -18,6 +18,9 @@ class _CorruptDataError(Exception):
     """内部信号：文件内容不满足当前 schema。"""
 
 
+_MAX_UTC = datetime.max.replace(tzinfo=timezone.utc)
+
+
 class TodoStore:
     """管理待办条目并立即落盘的纯 Python 仓库。
 
@@ -29,6 +32,7 @@ class TodoStore:
 
     def __init__(self, path: str | Path) -> None:
         self._path = Path(path)
+        self._cleanup_stale_temp_files()
         self._items: list[TodoItem] = self._load()
 
     @property
@@ -139,7 +143,10 @@ class TodoStore:
         if self._items:
             latest = max(_as_utc(item.created_at) for item in self._items)
             if now <= latest:
-                now = latest + timedelta(microseconds=1)
+                if latest < _MAX_UTC:
+                    now = latest + timedelta(microseconds=1)
+                else:
+                    now = _MAX_UTC
         return now
 
     def _commit(self, items: list[TodoItem]) -> None:
@@ -175,12 +182,16 @@ class TodoStore:
             if item.id in seen_ids:
                 raise ValueError(f"重复的 id: {item.id}")
             seen_ids.add(item.id)
+            try:
+                created_at = _as_utc(item.created_at)
+            except OverflowError as exc:
+                raise ValueError("created_at 超出合法范围") from exc
             normalized.append(
                 TodoItem(
                     id=item.id,
                     text=item.text.strip(),
                     completed=item.completed,
-                    created_at=_as_utc(item.created_at),
+                    created_at=created_at,
                 )
             )
         return normalized
@@ -194,6 +205,8 @@ class TodoStore:
             return []
         except UnicodeDecodeError:
             self._backup_corrupt_file()
+            return []
+        except OSError:
             return []
 
         try:
@@ -253,9 +266,28 @@ class TodoStore:
                         created_at=_as_utc(created_at),
                     )
                 )
-            except ValueError as exc:
+            except (ValueError, OverflowError) as exc:
                 raise _CorruptDataError from exc
         return items
+
+    def _cleanup_stale_temp_files(self) -> None:
+        """清理上次强杀遗留的临时写盘文件，不触碰其他文件。"""
+        parent = self._path.parent
+        prefix = f".{self._path.name}."
+        try:
+            entries = list(parent.iterdir())
+        except OSError:
+            return
+        for entry in entries:
+            if (
+                entry.name.startswith(prefix)
+                and entry.name.endswith(".tmp")
+                and entry.is_file()
+            ):
+                try:
+                    entry.unlink()
+                except OSError:
+                    pass
 
     def _backup_corrupt_file(self) -> Path | None:
         backup = self._path.with_name(f"{self._path.name}.corrupt")

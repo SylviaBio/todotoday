@@ -225,6 +225,7 @@ Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z / Cmd/Ctrl+Y
 - 只有 `paths.py` 按平台分支；其余代码使用统一 Qt API。
 - 不引入网络、数据库、账号、主题切换、提醒、标签、多选、设置窗口或历史持久化。
 - JSON schema 保持 `version: 1`，不因视觉或动效需求增加字段。
+- 单实例桌面定位：不提供多实例文件锁或并发写合并；退出应用时未提交的行内编辑草稿按取消处理，不自动落盘。
 
 ## 9. 测试与 CI
 
@@ -242,4 +243,4 @@ Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z / Cmd/Ctrl+Y
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-- GitHub Actions 在 Ubuntu 上安装 Qt 运行库并以 offscreen 模式运行完整测试；工作流位于 `.github/workflows/tests.yml`。
+- GitHub Actions 在 Ubuntu 上安装 Qt 运行库并以 offscreen 模式运行完整测试；工作流位于 `.github/workflows/test.yml`。

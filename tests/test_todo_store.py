@@ -413,6 +413,64 @@ class TodoStoreTest(unittest.TestCase):
         json.loads(self.path.read_text(encoding="utf-8"))
         self._assert_no_temp_files()
 
+    def test_add_succeeds_when_existing_created_at_is_datetime_max(
+        self,
+    ) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "items": [
+                        {
+                            "id": "max-item",
+                            "text": "max timestamp",
+                            "completed": False,
+                            "created_at": "9999-12-31T23:59:59.999999+00:00",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        store = self._reload()
+        added = store.add("after max")
+        self.assertEqual(
+            [item.text for item in store.items()],
+            ["max timestamp", "after max"],
+        )
+        self.assertEqual(self._reload().get(added.id).text, "after max")
+
+    def test_unreadable_path_starts_empty_without_crashing(self) -> None:
+        dir_path = Path(self._tmp.name) / "as_dir"
+        dir_path.mkdir()
+        dir_store = TodoStore(dir_path)
+        self.assertEqual(dir_store.items(), [])
+        self.assertTrue(dir_path.is_dir())
+
+        self.store.add("existing")
+        with mock.patch.object(
+            Path, "read_text", side_effect=PermissionError("denied")
+        ):
+            unreadable_store = TodoStore(self.path)
+        self.assertEqual(unreadable_store.items(), [])
+        self.assertTrue(self.path.exists())
+        self.assertFalse(
+            self.path.with_name(f"{self.path.name}.corrupt").exists()
+        )
+
+    def test_startup_cleans_stale_temp_files_only(self) -> None:
+        self.store.add("keep me")
+        stale = self.path.with_name(f".{self.path.name}.stale123.tmp")
+        stale.write_text("partial", encoding="utf-8")
+        unrelated = self.path.with_name(".other.tmp")
+        unrelated.write_text("other", encoding="utf-8")
+
+        reloaded = self._reload()
+        self.assertEqual([item.text for item in reloaded.items()], ["keep me"])
+        self.assertFalse(stale.exists())
+        self.assertTrue(unrelated.exists())
+
     def test_data_layer_does_not_import_pyside6(self) -> None:
         code = (
             "import sys\n"
