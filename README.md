@@ -176,5 +176,5 @@ docs/                      需求、架构与里程碑文档
 ### v1.0版本
 Gemini-4-Neon（项目管理、Code Review）
 Deepseek-v41-flash-1017（全栈开发）
-Claude-Soneet-5.5（UI设计）
+Claude-Sonnet-5.5（UI设计）
 GLM-5.3-flash（测试）
