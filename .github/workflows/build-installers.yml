@@ -8,12 +8,12 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: build-installers-${{ github.ref }}
+  group: build-installers-${{ github.repository }}
   cancel-in-progress: true
 
 jobs:
   macos:
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
