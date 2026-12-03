@@ -44,6 +44,26 @@ python main.py
 
 首次启动时会在对应平台的数据目录创建 `todos.json`。
 
+## 安装包
+
+macOS（Apple Silicon，产物未签名/未公证）：
+
+```bash
+bash packaging/build_macos.sh
+# dist/TodoToday-1.0.0-macOS-arm64.dmg
+```
+
+Windows（在 Windows 上执行，需要 Inno Setup 6）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging\build_windows.ps1
+# dist\TodoToday-1.0.0-windows-x64-setup.exe
+```
+
+也可以在 GitHub Actions 手动运行 `build-installers` workflow，下载两端的安装包产物。
+
+安装包未做代码签名：macOS 首次打开需右键 → 打开（或 `xattr -dr com.apple.quarantine /Applications/TodoToday.app`）；Windows 可能提示 SmartScreen，需要“仍要运行”。
+
 ## 快捷键
 
 macOS 使用 `Cmd`，Windows/Linux 使用 `Ctrl`。

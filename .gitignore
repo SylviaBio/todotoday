@@ -13,3 +13,7 @@ __pycache__/
 # Obsidian（本机笔记客户端配置，不属于项目）
 .obsidian/
 .trash/
+# 打包产物
+build/
+dist/
+*.spec
