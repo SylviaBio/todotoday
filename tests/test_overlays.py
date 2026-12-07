@@ -113,6 +113,23 @@ class ClearTooltipTest(unittest.TestCase):
         self.assertFalse(self.view.clear_tooltip.isVisible())
         self.assertEqual(self.store.items(), [])
 
+    def test_overlays_are_created_only_on_demand(self) -> None:
+        self.assertIsNone(self.view._clear_tip)
+        self.assertIsNone(self.view._clear_notice)
+
+        self.view._hide_clear_tip(animated=False)
+        self.view._hide_clear_notice(animated=False)
+        self.view._position_clear_tip()
+        self.view._position_clear_notice()
+        self.view.finish_animations()
+        self.view.resize(300, 400)
+        QApplication.processEvents()
+        self.assertIsNone(self.view._clear_tip)
+        self.assertIsNone(self.view._clear_notice)
+
+        self.assertIsNotNone(self.view.clear_tooltip)
+        self.assertIsNotNone(self.view.clear_notice)
+
     def test_hover_tip_uses_designed_text_and_font(self) -> None:
         tip = self.view.clear_tooltip
         self.assertEqual(tip.TEXT, "清空全部")
