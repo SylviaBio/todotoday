@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+
 from PySide6.QtCore import (
     QEasingCurve,
     QEvent,
@@ -217,13 +218,17 @@ class WindowControlButton(QAbstractButton):
         head = 1.5
         painter.drawLine(
             end,
-            QPointF(end.x() - ux * head + px * head * 0.55,
-                    end.y() - uy * head + py * head * 0.55),
+            QPointF(
+                end.x() - ux * head + px * head * 0.55,
+                end.y() - uy * head + py * head * 0.55,
+            ),
         )
         painter.drawLine(
             end,
-            QPointF(end.x() - ux * head - px * head * 0.55,
-                    end.y() - uy * head - py * head * 0.55),
+            QPointF(
+                end.x() - ux * head - px * head * 0.55,
+                end.y() - uy * head - py * head * 0.55,
+            ),
         )
 
     def _paint_windows_control(self, painter: QPainter) -> None:
