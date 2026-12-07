@@ -46,6 +46,7 @@ def _drop_binary(dest):
         or "/networkinformation/" in path
         or "QtSvg" in path
         or "Qt6Svg" in path
+        or "opengl32sw" in path
         or "qsvgicon" in path
         or "qminimal" in path
         or "qtuiotouchplugin" in path

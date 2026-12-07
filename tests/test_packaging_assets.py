@@ -195,6 +195,7 @@ class M10TrimAndSelfCheckTest(unittest.TestCase):
         )
         drop_binary = namespace["_drop_binary"]
         self.assertTrue(drop_binary("PySide6/Qt6Network.dll"))
+        self.assertTrue(drop_binary("PySide6/opengl32sw.dll"))
         self.assertTrue(drop_binary("PySide6\\Qt6Svg.dll"))
         self.assertFalse(
             drop_binary(
