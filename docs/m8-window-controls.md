@@ -21,7 +21,7 @@
 ### 2.1 顶部悬停带
 
 - 悬停带从 `y=8` 开始，高 `18px`，左右各内缩 `8px`；顶部 `EDGE_MARGIN=8` 的缩放热区完全不被覆盖。
-- 外壳顶部内容边距由 `9px` 改为 `26px`，即 `8 + 18`；`TodoView` 内部边距暂不变，顶部栏仍为 26px，不被压缩。
+- 外壳顶部内容边距由 `9px` 改为 `26px`，即 `8 + 18`；`TodoView` 顶部内边距随后从 11px 调整为 6px，顶部栏仍为 26px，不被压缩。
 - 悬停带平时无背景、无分割线、完全透明融入顶部 `#BEC3F2` 渐变；只有按钮在悬停时以自绘方式浮现。
 - 控制层是 `FloatingWindow` 的绝对定位子控件，不加入布局；显示/隐藏只改变透明度，不改变任何几何。
 - 默认 320×420 不变；真机检查后 `TodoView` 顶部内边距取 6px，顶部栏距窗口顶边 32px、距控制带 6px。280×280 下列表可视高度约 60px，仍保留可见列表区，不横向滚动：
@@ -182,7 +182,7 @@
 
 1. `M8: document window controls`：只新增 `docs/m8-window-controls.md`，记录视觉规范、平台语义、交叉用例和提交拆分。
 2. `M8: add window controls widget`：新增 `window_controls.py` 和主题常量；实现三平台注入、按钮绘制、命中区、悬停淡入淡出和单元测试；暂不接入外壳。
-3. `M8: integrate top hover controls`：`FloatingWindow` 挂载控制层，增加 26px 顶部内容边距、绝对定位、空白区拖动透传和顶部/侧边缩放仲裁；`app.py` 透传平台与动画开关；更新受影响几何断言；真机检查顶部比例，必要时将 `TODO_VIEW_MARGINS` 顶部调到约 6px。
+3. `M8: integrate top hover controls`：`FloatingWindow` 挂载控制层，增加 26px 顶部内容边距、绝对定位、空白区拖动透传和顶部/侧边缩放仲裁；`app.py` 透传平台与动画开关；更新受影响几何断言；真机预览后将 `TODO_VIEW_MARGINS` 顶部定为 6px。
 4. `M8: add close and minimize actions`：接通关闭/最小化、`closing` 信号与 `TodoView.prepare_for_close()`；验证未提交编辑取消、按钮无焦点、列表状态不变。
 5. `M8: add maximize and restore`：实现 `showMaximized()`/`showNormal()` 切换、直角绘制、禁用边缘缩放和拖动、geometry 恢复、图标和置顶 flags 测试。
 6. `M8: cover control edge cases`：补 3 个破坏性交叉用例（长文本/布局、编辑或动效中操作、顶部三方热区）及最小窗口布局测试。
