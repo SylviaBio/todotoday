@@ -182,30 +182,35 @@ class WindowControlButton(QAbstractButton):
             self._paint_mac_symbol(painter)
 
     def _paint_mac_symbol(self, painter: QPainter) -> None:
-        pen = QPen(theme.WINDOW_CONTROL_SYMBOL, 1.0)
+        pen = QPen(theme.WINDOW_CONTROL_SYMBOL, 1.4)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         painter.setPen(pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         center = QPointF(self.width() / 2.0, self.height() / 2.0)
         if self._kind == "close":
-            painter.drawLine(QPointF(7.2, 7.2), QPointF(10.8, 10.8))
-            painter.drawLine(QPointF(10.8, 7.2), QPointF(7.2, 10.8))
+            painter.drawLine(QPointF(6.8, 6.8), QPointF(11.2, 11.2))
+            painter.drawLine(QPointF(11.2, 6.8), QPointF(6.8, 11.2))
         elif self._kind == "minimize":
-            painter.drawLine(QPointF(7.0, 9.0), QPointF(11.0, 9.0))
+            painter.drawLine(QPointF(6.6, 9.0), QPointF(11.4, 9.0))
         else:
             self._paint_zoom_arrows(painter, center)
 
     def _paint_zoom_arrows(self, painter: QPainter, center: QPointF) -> None:
+        # 原生 macOS 的缩放图标沿左上—右下对角线，两个箭头之间留小缝。
         outer = [
-            QPointF(11.4, 6.6),
-            QPointF(6.6, 11.4),
+            QPointF(6.4, 6.4),
+            QPointF(11.6, 11.6),
         ]
-        for point in outer:
+        inner = [
+            QPointF(8.2, 8.2),
+            QPointF(9.8, 9.8),
+        ]
+        for start, end in zip(inner, outer):
             if self._maximized:
-                self._draw_arrow(painter, point, center)
+                self._draw_arrow(painter, end, start)
             else:
-                self._draw_arrow(painter, center, point)
+                self._draw_arrow(painter, start, end)
 
     @staticmethod
     def _draw_arrow(painter: QPainter, start: QPointF, end: QPointF) -> None:
@@ -215,7 +220,7 @@ class WindowControlButton(QAbstractButton):
         length = max(0.01, (dx * dx + dy * dy) ** 0.5)
         ux, uy = dx / length, dy / length
         px, py = -uy, ux
-        head = 1.5
+        head = 1.8
         painter.drawLine(
             end,
             QPointF(
