@@ -142,36 +142,39 @@ def problems(
         for path in runtime.rglob("*.png")
     } if runtime.is_dir() else set()
     expected_runtime = set(RUNTIME_PNG)
+    # Keep verifier output ASCII-only: Windows CI redirects stdout with cp1252.
     for name in sorted(expected_runtime - actual_runtime):
-        issues.append(f"缺少运行时图标: {name}")
+        issues.append(f"missing runtime icon: {name}")
     for name in sorted(actual_runtime - expected_runtime):
-        issues.append(f"运行时存在未使用图标: {name}")
+        issues.append(f"unused runtime icon: {name}")
 
     for name, expected in RUNTIME_PNG.items():
         actual = png_size(runtime / name)
         if actual != (expected, expected):
-            issues.append(f"PNG 尺寸不符: {name} 期望 {expected}px，实际 {actual}")
+            issues.append(
+                f"PNG size mismatch: {name}, expected {expected}px, got {actual}"
+            )
 
     ico = build / "app" / "todotoday.ico"
     actual_ico = ico_sizes(ico)
     if not actual_ico:
-        issues.append(f"ICO 缺失或无效: {ico}")
+        issues.append(f"ICO missing or invalid: {ico}")
     else:
         for size in sorted(REQUIRED_ICO_SIZES - actual_ico):
-            issues.append(f"ICO 缺少 {size}px 帧: {ico}")
+            issues.append(f"ICO missing {size}px frame: {ico}")
 
     icns = build / "macos" / "todotoday.icns"
     frames = icns_frames(icns)
     if not frames:
-        issues.append(f"ICNS 缺失或无效: {icns}")
+        issues.append(f"ICNS missing or invalid: {icns}")
     else:
         for size, scale in sorted(REQUIRED_ICNS_FRAMES - set(frames)):
-            issues.append(f"ICNS 缺少 {size}px@{scale}x 帧: {icns}")
+            issues.append(f"ICNS missing {size}px@{scale}x frame: {icns}")
 
     iconset = build / "macos" / "TodoToday.iconset"
     actual_iconset = {path.name for path in iconset.glob("*.png")}
     for name in sorted(ICONSET_PNG - actual_iconset):
-        issues.append(f"iconset 缺少: {name}")
+        issues.append(f"iconset missing: {name}")
 
     return issues
 
@@ -179,11 +182,11 @@ def problems(
 def main() -> int:
     issues = problems()
     if issues:
-        print("图标资源校验失败：", file=sys.stderr)
+        print("Icon asset verification failed:", file=sys.stderr)
         for issue in issues:
             print(f"  - {issue}", file=sys.stderr)
         return 1
-    print("图标资源校验通过。")
+    print("Icon asset verification passed.")
     return 0
 
 

@@ -1,5 +1,8 @@
 import importlib.util
+import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -75,7 +78,7 @@ class VerifierFailureTest(unittest.TestCase):
             (runtime / "tray" / "tray-color-24.png").write_bytes(b"not used")
             issues = verify_icons.problems(runtime_root=runtime)
         self.assertTrue(
-            any("未使用图标" in issue for issue in issues),
+            any("unused runtime icon" in issue for issue in issues),
             issues,
         )
 
@@ -122,6 +125,21 @@ class PackagingIconWiringTest(unittest.TestCase):
         )
         self.assertNotIn("--windowed --name", text)
         self.assertIn("branches: [main]", text)
+
+
+class CrossPlatformOutputTest(unittest.TestCase):
+    def test_verifier_stdout_is_cp1252_safe(self) -> None:
+        env = os.environ.copy()
+        env["PYTHONIOENCODING"] = "cp1252"
+        result = subprocess.run(
+            [sys.executable, str(VERIFIER_PATH)],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Icon asset verification passed.", result.stdout)
 
 
 class SpecIconWiringTest(unittest.TestCase):
