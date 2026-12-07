@@ -1,3 +1,4 @@
+import ast
 import importlib.util
 import os
 import shutil
@@ -162,14 +163,52 @@ class M10TrimAndSelfCheckTest(unittest.TestCase):
             "libssl",
             "libcrypto",
             "QtDBus.abi3.so",
+            "Qt6Network",
+            "Qt6Svg",
         ):
             self.assertIn(token, text)
         self.assertIn("strip=False", text)
         self.assertIn("optimize=0", text)
 
+    def test_drop_binary_matches_qt6_windows_dlls(self) -> None:
+        text = (ROOT / "packaging" / "TodoToday.spec").read_text()
+        tree = ast.parse(text)
+        functions = [
+            node
+            for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name in {"_normalized", "_drop_binary"}
+        ]
+        self.assertEqual(
+            {node.name for node in functions},
+            {"_normalized", "_drop_binary"},
+        )
+        namespace: dict = {}
+        exec(
+            compile(
+                ast.Module(body=functions, type_ignores=[]),
+                "<TodoToday.spec>",
+                "exec",
+            ),
+            namespace,
+        )
+        drop_binary = namespace["_drop_binary"]
+        self.assertTrue(drop_binary("PySide6/Qt6Network.dll"))
+        self.assertTrue(drop_binary("PySide6\\Qt6Svg.dll"))
+        self.assertFalse(
+            drop_binary(
+                "PySide6/Qt/lib/QtDBus.framework/Versions/A/QtDBus"
+            )
+        )
+        self.assertFalse(
+            drop_binary(
+                "todotoday/assets/icons/app/png/todotoday-icon-24.png"
+            )
+        )
+
     def test_macos_build_runs_smoke_and_size_budget(self) -> None:
         text = (ROOT / "packaging" / "build_macos.sh").read_text()
-        self.assertIn("--smoke-test", text)
+        self.assertIn('"$PYTHON" packaging/smoke_test.py', text)
         self.assertIn("60 * 1024 * 1024", text)
         self.assertIn("24 * 1024 * 1024", text)
 
