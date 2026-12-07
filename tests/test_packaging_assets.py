@@ -1,0 +1,115 @@
+import importlib.util
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+VERIFIER_PATH = ROOT / "packaging" / "verify_icons.py"
+_spec = importlib.util.spec_from_file_location("verify_icons", VERIFIER_PATH)
+assert _spec is not None and _spec.loader is not None
+verify_icons = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(verify_icons)
+
+
+class RepositoryIconsTest(unittest.TestCase):
+    def test_all_required_icons_are_present(self) -> None:
+        self.assertEqual(verify_icons.problems(), [])
+
+    def test_runtime_directory_only_contains_loaded_png(self) -> None:
+        runtime = ROOT / "todotoday" / "assets" / "icons"
+        actual = {
+            path.relative_to(runtime).as_posix()
+            for path in runtime.rglob("*.png")
+        }
+        self.assertEqual(actual, set(verify_icons.RUNTIME_PNG))
+
+    def test_icns_has_actual_small_and_retina_ostypes(self) -> None:
+        frames = verify_icons.icns_frames(
+            ROOT / "packaging" / "icons" / "macos" / "todotoday.icns"
+        )
+        self.assertEqual(frames[(16, 1)], "ic04")
+        self.assertEqual(frames[(32, 1)], "ic05")
+        self.assertEqual(frames[(16, 2)], "ic11")
+        self.assertEqual(frames[(32, 2)], "ic12")
+        self.assertTrue(
+            verify_icons.REQUIRED_ICNS_FRAMES <= set(frames)
+        )
+
+    def test_ico_has_windows_taskbar_sizes(self) -> None:
+        sizes = verify_icons.ico_sizes(
+            ROOT / "packaging" / "icons" / "app" / "todotoday.ico"
+        )
+        self.assertEqual(sizes, verify_icons.REQUIRED_ICO_SIZES)
+
+    def test_iconset_has_all_source_files(self) -> None:
+        iconset = ROOT / "packaging" / "icons" / "macos" / "TodoToday.iconset"
+        self.assertEqual(
+            {path.name for path in iconset.glob("*.png")},
+            verify_icons.ICONSET_PNG,
+        )
+
+
+class VerifierFailureTest(unittest.TestCase):
+    def test_missing_runtime_icon_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            runtime = Path(tmp) / "runtime"
+            shutil.copytree(
+                ROOT / "todotoday" / "assets" / "icons",
+                runtime,
+            )
+            (runtime / "tray" / "tray-color-16.png").unlink()
+            issues = verify_icons.problems(runtime_root=runtime)
+        self.assertTrue(
+            any("tray-color-16.png" in issue for issue in issues),
+            issues,
+        )
+
+    def test_extra_runtime_icon_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            runtime = Path(tmp) / "runtime"
+            shutil.copytree(
+                ROOT / "todotoday" / "assets" / "icons",
+                runtime,
+            )
+            (runtime / "tray" / "tray-color-24.png").write_bytes(b"not used")
+            issues = verify_icons.problems(runtime_root=runtime)
+        self.assertTrue(
+            any("未使用图标" in issue for issue in issues),
+            issues,
+        )
+
+    def test_corrupt_icns_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp) / "icons"
+            bad = build / "macos" / "todotoday.icns"
+            bad.parent.mkdir(parents=True)
+            bad.write_bytes(b"not an icns")
+            issues = verify_icons.problems(build_root=build)
+        self.assertTrue(
+            any("ICNS" in issue for issue in issues),
+            issues,
+        )
+
+    def test_invalid_ico_header_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bad.ico"
+            path.write_bytes(b"bad")
+            self.assertEqual(verify_icons.ico_sizes(path), set())
+
+
+class SpecIconWiringTest(unittest.TestCase):
+    def test_spec_uses_root_joined_icon_paths(self) -> None:
+        text = (ROOT / "packaging" / "TodoToday.spec").read_text()
+        self.assertIn(
+            'ICON_DIR = os.path.join(ROOT, "packaging", "icons")',
+            text,
+        )
+        self.assertIn('icon=EXE_ICON', text)
+        self.assertIn('icon=MACOS_ICON', text)
+        self.assertIn('sys.platform == "win32"', text)
+        self.assertNotIn("datas=[]", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -16,4 +16,5 @@ __pycache__/
 # 打包产物
 build/
 dist/
-*.spec
+# PyInstaller 自动生成的根目录临时 spec；正式配置在 packaging/TodoToday.spec
+/TodoToday.spec

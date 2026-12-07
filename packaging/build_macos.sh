@@ -22,12 +22,20 @@ else
 fi
 
 "$PYTHON" -m pip install -q -r packaging/requirements-build.txt
+"$PYTHON" packaging/verify_icons.py
 
 rm -rf "$BUILD" "$DIST"
 mkdir -p "$BUILD/pyinstaller-cache"
 export PYINSTALLER_CONFIG_DIR="$PWD/$BUILD/pyinstaller-cache"
 
 "$PYTHON" -m PyInstaller --noconfirm --clean packaging/TodoToday.spec
+
+ICNS="$DIST/$APP_NAME.app/Contents/Resources/todotoday.icns"
+if [ ! -f "$ICNS" ]; then
+  echo "missing app icon: $ICNS" >&2
+  exit 1
+fi
+plutil -extract CFBundleIconFile raw "$DIST/$APP_NAME.app/Contents/Info.plist"
 
 STAGING="$BUILD/dmg"
 mkdir -p "$STAGING"
