@@ -16,7 +16,7 @@ from PySide6.QtCore import (
     QVariantAnimation,
     Signal,
 )
-from PySide6.QtGui import QColor, QCursor, QPainter, QPen
+from PySide6.QtGui import QColor, QCursor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
 from todotoday.ui import theme
@@ -182,58 +182,67 @@ class WindowControlButton(QAbstractButton):
             self._paint_mac_symbol(painter)
 
     def _paint_mac_symbol(self, painter: QPainter) -> None:
-        pen = QPen(theme.WINDOW_CONTROL_SYMBOL, 1.4)
-        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-        painter.setPen(pen)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        center = QPointF(self.width() / 2.0, self.height() / 2.0)
-        if self._kind == "close":
-            painter.drawLine(QPointF(6.8, 6.8), QPointF(11.2, 11.2))
-            painter.drawLine(QPointF(11.2, 6.8), QPointF(6.8, 11.2))
-        elif self._kind == "minimize":
-            painter.drawLine(QPointF(6.6, 9.0), QPointF(11.4, 9.0))
-        else:
-            self._paint_zoom_arrows(painter, center)
-
-    def _paint_zoom_arrows(self, painter: QPainter, center: QPointF) -> None:
-        # 原生 macOS 的缩放图标沿左上—右下对角线，两个箭头之间留小缝。
-        outer = [
-            QPointF(6.4, 6.4),
-            QPointF(11.6, 11.6),
-        ]
-        inner = [
-            QPointF(8.2, 8.2),
-            QPointF(9.8, 9.8),
-        ]
-        for start, end in zip(inner, outer):
-            if self._maximized:
-                self._draw_arrow(painter, end, start)
+        if self._kind in ("close", "minimize"):
+            pen = QPen(theme.WINDOW_CONTROL_SYMBOL, 1.4)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            if self._kind == "close":
+                painter.drawLine(QPointF(6.8, 6.8), QPointF(11.2, 11.2))
+                painter.drawLine(QPointF(11.2, 6.8), QPointF(6.8, 11.2))
             else:
-                self._draw_arrow(painter, start, end)
+                painter.drawLine(QPointF(6.6, 9.0), QPointF(11.4, 9.0))
+            return
+
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(theme.WINDOW_CONTROL_SYMBOL)
+        if self._maximized:
+            self._paint_restore_triangles(painter)
+        else:
+            self._paint_zoom_triangles(painter)
 
     @staticmethod
-    def _draw_arrow(painter: QPainter, start: QPointF, end: QPointF) -> None:
-        painter.drawLine(start, end)
-        dx = end.x() - start.x()
-        dy = end.y() - start.y()
-        length = max(0.01, (dx * dx + dy * dy) ** 0.5)
-        ux, uy = dx / length, dy / length
-        px, py = -uy, ux
-        head = 1.8
-        painter.drawLine(
-            end,
-            QPointF(
-                end.x() - ux * head + px * head * 0.55,
-                end.y() - uy * head + py * head * 0.55,
-            ),
+    def _paint_zoom_triangles(painter: QPainter) -> None:
+        # 与原生 macOS 一致：左上/右下两枚直角三角形，中间留对角线细缝。
+        painter.drawPolygon(
+            QPolygonF(
+                [
+                    QPointF(5.6, 5.6),
+                    QPointF(10.2, 5.6),
+                    QPointF(5.6, 10.2),
+                ]
+            )
         )
-        painter.drawLine(
-            end,
-            QPointF(
-                end.x() - ux * head - px * head * 0.55,
-                end.y() - uy * head - py * head * 0.55,
-            ),
+        painter.drawPolygon(
+            QPolygonF(
+                [
+                    QPointF(12.4, 12.4),
+                    QPointF(7.8, 12.4),
+                    QPointF(12.4, 7.8),
+                ]
+            )
+        )
+
+    @staticmethod
+    def _paint_restore_triangles(painter: QPainter) -> None:
+        painter.drawPolygon(
+            QPolygonF(
+                [
+                    QPointF(8.5, 8.5),
+                    QPointF(4.8, 6.7),
+                    QPointF(6.7, 4.8),
+                ]
+            )
+        )
+        painter.drawPolygon(
+            QPolygonF(
+                [
+                    QPointF(9.5, 9.5),
+                    QPointF(13.2, 11.3),
+                    QPointF(11.3, 13.2),
+                ]
+            )
         )
 
     def _paint_windows_control(self, painter: QPainter) -> None:
