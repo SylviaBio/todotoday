@@ -44,6 +44,17 @@ jobs:
         run: python packaging/verify_icons.py
       - name: Build with PyInstaller
         run: python -m PyInstaller --noconfirm --clean packaging/TodoToday.spec
+      - name: Smoke test packaged app
+        run: python packaging/smoke_test.py dist\TodoToday\TodoToday.exe
+      - name: Check app size
+        shell: pwsh
+        run: |
+          $bytes = (Get-ChildItem -Path dist\TodoToday -Recurse -File |
+            Measure-Object -Property Length -Sum).Sum
+          if ($bytes -gt 60MB) {
+            throw "APP size $([math]::Round($bytes / 1MB, 1)) MiB exceeds 60 MiB"
+          }
+          Write-Host ("APP size: {0:N1} MiB" -f ($bytes / 1MB))
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
       - name: Build installer

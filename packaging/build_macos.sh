@@ -37,6 +37,16 @@ if [ ! -f "$ICNS" ]; then
 fi
 plutil -extract CFBundleIconFile raw "$DIST/$APP_NAME.app/Contents/Info.plist"
 
+QT_QPA_PLATFORM=offscreen "$DIST/$APP_NAME.app/Contents/MacOS/$APP_NAME" --smoke-test
+
+APP_BYTES=$(du -sk "$DIST/$APP_NAME.app" | awk '{print $1 * 1024}')
+APP_LIMIT=$((60 * 1024 * 1024))
+if [ "$APP_BYTES" -gt "$APP_LIMIT" ]; then
+  echo "APP size ${APP_BYTES} bytes exceeds 60 MiB limit" >&2
+  exit 1
+fi
+echo "APP size: $((APP_BYTES / 1024 / 1024)) MiB"
+
 STAGING="$BUILD/dmg"
 mkdir -p "$STAGING"
 cp -R "$DIST/$APP_NAME.app" "$STAGING/"
@@ -46,6 +56,14 @@ ln -s /Applications "$STAGING/Applications"
 RAW_DMG="$BUILD/$APP_NAME-raw.dmg"
 hdiutil makehybrid -hfs -hfs-volume-name "$APP_NAME" -o "$RAW_DMG" "$STAGING" >/dev/null
 hdiutil convert "$RAW_DMG" -format UDZO -o "$DIST/$DMG_NAME" >/dev/null
+
+DMG_BYTES=$(stat -f%z "$DIST/$DMG_NAME")
+DMG_LIMIT=$((24 * 1024 * 1024))
+if [ "$DMG_BYTES" -gt "$DMG_LIMIT" ]; then
+  echo "DMG size ${DMG_BYTES} bytes exceeds 24 MiB limit" >&2
+  exit 1
+fi
+echo "DMG size: $((DMG_BYTES / 1024 / 1024)) MiB"
 
 echo "APP: $DIST/$APP_NAME.app"
 echo "DMG: $DIST/$DMG_NAME"

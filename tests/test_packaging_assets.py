@@ -142,6 +142,47 @@ class CrossPlatformOutputTest(unittest.TestCase):
         self.assertIn("Icon asset verification passed.", result.stdout)
 
 
+class M10TrimAndSelfCheckTest(unittest.TestCase):
+    def test_spec_uses_trim_b_allowlist(self) -> None:
+        text = (ROOT / "packaging" / "TodoToday.spec").read_text()
+        for token in (
+            "PySide6.QtNetwork",
+            "PySide6.QtDBus",
+            "PySide6.QtSvg",
+            "ssl",
+            "_ssl",
+            "hashlib",
+            "_hashlib",
+            "translations",
+            "imageformats",
+            "networkinformation",
+            "libqsvgicon",
+            "libqminimal",
+            "libqtuiotouchplugin",
+            "libssl",
+            "libcrypto",
+            "QtDBus.abi3.so",
+        ):
+            self.assertIn(token, text)
+        self.assertIn("strip=False", text)
+        self.assertIn("optimize=0", text)
+
+    def test_macos_build_runs_smoke_and_size_budget(self) -> None:
+        text = (ROOT / "packaging" / "build_macos.sh").read_text()
+        self.assertIn("--smoke-test", text)
+        self.assertIn("60 * 1024 * 1024", text)
+        self.assertIn("24 * 1024 * 1024", text)
+
+    def test_windows_build_and_ci_run_packaged_smoke(self) -> None:
+        script = (ROOT / "packaging" / "build_windows.ps1").read_text()
+        workflow = (
+            ROOT / ".github" / "workflows" / "build-installers.yml"
+        ).read_text()
+        for text in (script, workflow):
+            self.assertIn("smoke_test.py", text)
+            self.assertIn("60MB", text)
+
+
 class SpecIconWiringTest(unittest.TestCase):
     def test_spec_uses_root_joined_icon_paths(self) -> None:
         text = (ROOT / "packaging" / "TodoToday.spec").read_text()

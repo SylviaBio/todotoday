@@ -93,6 +93,13 @@ def configure_application(app: QApplication) -> QIcon:
     return icon
 
 
+def _smoke_message(message: str, *, error: bool = False) -> None:
+    """Windowed PyInstaller 进程可能没有 stdout/stderr。"""
+    stream = sys.stderr if error else sys.stdout
+    if stream is not None:
+        print(message, file=stream)
+
+
 def _run_smoke_test(app: QApplication, window_icon: QIcon) -> int:
     """无窗口/无真实数据的打包后自检；成功返回 0。"""
     expected_sizes = set(APP_ICON_SIZES) | set(SMALL_ICON_SIZES)
@@ -100,12 +107,15 @@ def _run_smoke_test(app: QApplication, window_icon: QIcon) -> int:
         size.width() for size in window_icon.availableSizes()
     }
     if available_sizes != expected_sizes:
-        print("smoke-test: unexpected icon sizes", file=sys.stderr)
+        _smoke_message("smoke-test: unexpected icon sizes", error=True)
         return 1
     for size in sorted(expected_sizes):
         pixmap = window_icon.pixmap(QSize(size, size))
         if pixmap.isNull() or pixmap.width() != size:
-            print(f"smoke-test: failed to decode {size}px icon", file=sys.stderr)
+            _smoke_message(
+                f"smoke-test: failed to decode {size}px icon",
+                error=True,
+            )
             return 1
 
     with tempfile.TemporaryDirectory(prefix="todotoday-smoke-") as tmp:
@@ -121,7 +131,7 @@ def _run_smoke_test(app: QApplication, window_icon: QIcon) -> int:
         view = window.content_widget()
         if not isinstance(view, TodoView):
             window.close()
-            print("smoke-test: missing TodoView", file=sys.stderr)
+            _smoke_message("smoke-test: missing TodoView", error=True)
             return 1
         view.input.setText("smoke-test")
         view.add_current_text()
@@ -132,9 +142,9 @@ def _run_smoke_test(app: QApplication, window_icon: QIcon) -> int:
         app.processEvents()
 
     if texts != ["smoke-test"]:
-        print("smoke-test: data round-trip failed", file=sys.stderr)
+        _smoke_message("smoke-test: data round-trip failed", error=True)
         return 1
-    print("smoke-test: ok")
+    _smoke_message("smoke-test: ok")
     return 0
 
 
