@@ -48,6 +48,16 @@ main.py
   - `install_shortcuts()` 安装 `Ctrl+Q`（macOS 映射为 Cmd+Q）和 `UndoRedoShortcuts`。
 - `main()` 创建 QApplication、主窗口和快捷键，进入事件循环。
 
+### 2.1 应用图标
+
+- `todotoday/app_icons.py` 只负责资源定位和 QIcon 组装，不依赖窗口或待办业务。
+- 开发态从 `todotoday/assets/icons/` 读取；PyInstaller 冻结态从 `sys._MEIPASS/todotoday/assets/icons/` 读取。
+- `build_window_icon()` 组合 10 个逻辑尺寸：16/20 使用 `tray/tray-color-*.png`，24/32/48/64/128/256/512/1024 使用 `app/png/todotoday-icon-*.png`。
+- 每个 PNG 先由 `QPixmap` 解码并检查 `isNull()`，再 `addPixmap()`；损坏文件被跳过，全部缺失时返回空 QIcon，不阻塞启动。
+- `create_main_window(..., window_icon=None)` 允许注入已加载的图标；`main()` 中 `configure_application()` 只加载一次，再传给窗口，避免重复读盘。
+- `FloatingWindow` 不读取图标文件，保持纯 UI；图标统一由 `app.py` 注入。
+- macOS 打包态以 `BUNDLE.icon` 写入的 `todotoday.icns` 为准；Windows exe/安装器使用 `todotoday.ico`；Linux 只做运行时 QIcon 和 `setDesktopFileName("todotoday")`。
+
 ## 3. 数据层
 
 ### 3.1 模型与存储
@@ -257,7 +267,8 @@ Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z / Cmd/Ctrl+Y
   - 外壳渐变、圆角、flags、拖动/缩放几何、最大化/还原、关闭/最小化；
   - 三种平台的窗口控制布局、图标语义、悬停淡入淡出和顶部热区仲裁；
   - 应用集成、最小窗口和滚动条列对齐；
-  - 动效进度、打断结算和真实落盘顺序。
+  - 动效进度、打断结算和真实落盘顺序；
+  - 图标资源路径、多尺寸选择、损坏/缺失兜底和打包资源清单。
 - 本地命令：
 
 ```bash
@@ -265,3 +276,13 @@ QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -p "tes
 ```
 
 - GitHub Actions 在 Ubuntu 上安装 Qt 运行库并以 offscreen 模式运行完整测试；工作流位于 `.github/workflows/test.yml`。
+
+## 10. 图标与打包
+
+- 运行期图标位于 `todotoday/assets/icons/`，只保留实际加载的 `app/png/todotoday-icon-{24..1024}.png` 与 `tray/tray-color-{16,20}.png`。
+- `packaging/icons/` 存放构建期资源：Windows `.ico`、macOS `.icns`/`.iconset`、未使用的 tray PNG 和 SVG 母版，不进入运行期 payload。
+- `packaging/TodoToday.spec` 使用 `os.path.join(ROOT, ...)` 定位所有资源；`datas` 只收集运行期 PNG。
+- `EXE.icon` 仅在 `sys.platform == "win32"` 时传入 `.ico`，其他平台为 `None`；macOS 的 `BUNDLE.icon` 指向 `.icns`。
+- `packaging/verify_icons.py` 在构建前校验 PNG 尺寸、ICO 帧、ICNS 帧和 iconset 完整性；本地脚本和 CI 都调用。
+- Windows `build_windows.ps1` 与 `build-installers.yml` 统一走 `packaging/TodoToday.spec`，不再使用 CLI 参数；Inno Setup 使用 `SetupIconFile` 设置安装器图标。
+- Linux 暂不提供安装脚本，只设置运行时 QIcon 和 `setDesktopFileName("todotoday")`。
