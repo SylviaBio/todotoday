@@ -29,6 +29,7 @@ macOS：打开 DMG，把 `TodoToday` 拖入 `Applications`。Windows：运行安
 - 长文本自动换行，长列表可滚动；空列表显示淡横线空状态。
 - 窗口默认 320×420，最小 280×280，始终显示在其他窗口之上。
 - 顶部悬停显示窗口控制：macOS 左侧交通灯（关闭/最小化/缩放），Windows/Linux 右侧最小化/最大化/关闭；最大化时直角铺满、不可拖边缩放。
+- 应用与窗口使用 todotoday 图标：16/20px 小尺寸取 tray 小图，24px 起取应用大图；macOS 打包使用 `.icns`，Windows 使用 `.ico`。
 
 ## 环境要求
 
@@ -128,7 +129,9 @@ $env:QT_QPA_PLATFORM="offscreen"
 ```text
 main.py                    启动入口
 todotoday/
-  app.py                   QApplication、主窗口、快捷键组装
+  app.py                   QApplication、主窗口、图标注入、快捷键组装
+  app_icons.py             图标资源路径与多尺寸 QIcon 组装
+  assets/icons/            运行期 app/tray PNG
   data/                    模型、JSON 持久化、跨平台路径
   ui/
     floating_window.py     无边框置顶浮窗外壳
@@ -159,10 +162,11 @@ docs/                      需求、架构与里程碑文档
 - [M6 视觉打磨](docs/m6-ui-design.md)
 - [M7 整体验收](docs/m7-acceptance.md)
 - [M8 窗口控制](docs/m8-window-controls.md)
+- [M9 应用图标](docs/m9-app-icons.md)
 
 ## 里程碑
 
-当前状态：v1.1 开发中（M8 窗口控制，自动化验收完成，待真机视觉验收）
+当前状态：v1.1 开发中（M9 应用图标，自动化与本地 macOS 打包验证完成）
 
 - [x] M0 搭环境：Python 虚拟环境、安装 PySide6、建立 Git 仓库，把需求一页纸放进仓库
 - [x] M1 空壳实验：无边框小窗口，可拖动、可拖边缘调整大小、显示在所有窗口之上
@@ -172,7 +176,9 @@ docs/                      需求、架构与里程碑文档
 - [x] M5 撤销与清空全部：多步撤销/重做、清空全部、输入框焦点仲裁
 - [x] M6 视觉打磨：先定设计规范（配色、字体、圆角、间距），再统一应用
 - [x] M7 整体验收与复盘
-- [ ] M8 无边框悬停窗口控制：macOS 交通灯 / Windows-Linux 右侧按钮
+- [x] M8 无边框悬停窗口控制：macOS 交通灯 / Windows-Linux 右侧按钮
+- [x] M9 应用图标：多尺寸 QIcon、macOS `.icns`、Windows `.ico` 与安装器图标
+- [ ] M10 压缩程序大小与启动速度
 
 
 ## 贡献者
