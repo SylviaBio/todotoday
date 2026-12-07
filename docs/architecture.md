@@ -268,7 +268,8 @@ Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z / Cmd/Ctrl+Y
   - 三种平台的窗口控制布局、图标语义、悬停淡入淡出和顶部热区仲裁；
   - 应用集成、最小窗口和滚动条列对齐；
   - 动效进度、打断结算和真实落盘顺序；
-  - 图标资源路径、多尺寸选择、损坏/缺失兜底和打包资源清单。
+  - 图标资源路径、多尺寸选择、损坏/缺失兜底和打包资源清单；
+  - 打包后 `--smoke-test` 的图标/数据自检。
 - 本地命令：
 
 ```bash
@@ -286,3 +287,6 @@ QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -p "tes
 - `packaging/verify_icons.py` 在构建前校验 PNG 尺寸、ICO 帧、ICNS 帧和 iconset 完整性；本地脚本和 CI 都调用。
 - Windows `build_windows.ps1` 与 `build-installers.yml` 统一走 `packaging/TodoToday.spec`，不再使用 CLI 参数；Inno Setup 使用 `SetupIconFile` 设置安装器图标。
 - Linux 暂不提供安装脚本，只设置运行时 QIcon 和 `setDesktopFileName("todotoday")`。
+- M10 在 spec 中过滤 translations、imageformats、QtNetwork/TLS、OpenSSL、QtSvg、QtDBus Python 绑定、minimal/touch 插件；保留 macOS QtDBus.framework、libqoffscreen、unicodedata 和 10 张运行期 PNG。
+- `packaging/build_macos.sh`、`build_windows.ps1` 与 CI 在打包后运行 `--smoke-test`，并检查 APP ≤ 60 MiB、DMG ≤ 24 MiB。
+- `packaging/bench_startup.py` 记录源码/打包态启动数据，`docs/m10-baseline.json` 保存前后对比。
