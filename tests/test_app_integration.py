@@ -90,12 +90,44 @@ class AppIntegrationTest(unittest.TestCase):
         self.assertEqual(
             (
                 self.window.CONTENT_MARGIN + margins.left(),
-                self.window.CONTENT_MARGIN + margins.top(),
+                self.window.CONTENT_TOP_MARGIN + margins.top(),
                 self.window.CONTENT_RIGHT_MARGIN + margins.right(),
                 self.window.CONTENT_MARGIN + margins.bottom(),
             ),
-            (20, 20, 8, 18),
+            (20, 37, 8, 18),
         )
+
+    def test_window_controls_follow_top_band(self) -> None:
+        self.window.show()
+        QApplication.processEvents()
+        view = self.window.content_widget()
+        controls = self.window.controls
+        geometry = controls.geometry()
+        self.assertEqual(
+            (geometry.x(), geometry.y(), geometry.width(), geometry.height()),
+            (8, 8, self.window.width() - 16, 18),
+        )
+        top_bar_y = view.top_bar.mapTo(self.window, QPoint(0, 0)).y()
+        self.assertEqual(top_bar_y, 37)
+        self.assertGreaterEqual(top_bar_y, geometry.bottom() + 1)
+        self.assertEqual(self.window.corner_radius, theme.WINDOW_RADIUS)
+
+    def test_window_controls_platform_injection(self) -> None:
+        windows = create_main_window(
+            self.store,
+            animations_enabled=False,
+            platform="windows",
+        )
+        windows.show()
+        QApplication.processEvents()
+        self.assertEqual(windows.controls.platform, "windows")
+        self.assertEqual(
+            windows.controls.button_order,
+            ("minimize", "maximize", "close"),
+        )
+        windows.close()
+        windows.deleteLater()
+        QApplication.processEvents()
 
     def test_scrollbar_and_delete_columns_follow_designed_insets(self) -> None:
         for index in range(30):

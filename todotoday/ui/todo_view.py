@@ -400,6 +400,17 @@ class TodoView(QWidget):
         self._stop_row_animation()
         self.refresh()
 
+    def prepare_for_close(self) -> None:
+        """关闭窗口前收尾：不保存行内草稿，不写盘。"""
+        self._settle_animations()
+        if self._editing_item_id is not None:
+            self._cancel_edit(self._editing_item_id)
+        self._hover_timer.stop()
+        self._clear_tip_timer.stop()
+        self._clear_notice_timer.stop()
+        self._hide_clear_tip(animated=False)
+        self._hide_clear_notice(animated=False)
+
     def finish_animations(self) -> None:
         """测试用：立即结算所有行过渡。"""
         if self._row_animation is not None:
