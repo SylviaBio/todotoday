@@ -236,6 +236,77 @@ class FloatingWindowTest(unittest.TestCase):
         self.window.set_content_widget(None)
         self.assertIsNone(self.window.content_widget())
 
+    def test_shell_leave_hides_controls_even_without_child_leave(self) -> None:
+        self.window.move(500, 500)
+        QApplication.processEvents()
+        controls = self.window.controls
+        controls._show_controls()
+        controls.finish_animations()
+        self.assertEqual(controls.group_opacity(), 1.0)
+        QApplication.sendEvent(self.window, QEvent(QEvent.Type.Leave))
+        controls.finish_animations()
+        self.assertEqual(controls.group_opacity(), 0.0)
+
+    def test_top_edge_and_blank_band_do_not_trigger_controls(self) -> None:
+        controls = self.window.controls
+        controls.resize(304, 18)
+        controls.set_band_geometry(
+            8,
+            8,
+            self.window.width() - 16,
+            18,
+        )
+        self.assertNotEqual(
+            self.window._edges_at(QPoint(4, 17)),
+            Qt.Edge(0),
+        )
+        self.assertEqual(self.window._edges_at(QPoint(160, 3)), Qt.Edge.TopEdge)
+        self.assertGreater(controls.geometry().top(), 7)
+        self.assertEqual(controls.geometry().left(), 8)
+
+        blank = QPointF(160, 12)
+        event = QMouseEvent(
+            QEvent.Type.MouseButtonPress,
+            blank,
+            QPointF(self.window.mapToGlobal(QPoint(160, 17))),
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        controls.mousePressEvent(event)
+        self.assertFalse(event.isAccepted())
+
+        self.window._manual_drag = False
+        _press(
+            self.window,
+            QPoint(
+                self.window.x() + 160,
+                self.window.y() + 17,
+            ),
+        )
+        self.assertTrue(self.window._manual_drag)
+        _release(
+            self.window,
+            QPoint(
+                self.window.x() + 160,
+                self.window.y() + 17,
+            ),
+        )
+
+    def test_button_click_does_not_start_drag_or_resize(self) -> None:
+        controls = self.window.controls
+        controls._show_controls()
+        closed = []
+        self.window.closing.connect(lambda: closed.append(True))
+        QTest.mouseClick(
+            controls.button("close"),
+            Qt.MouseButton.LeftButton,
+        )
+        QApplication.processEvents()
+        self.assertEqual(closed, [True])
+        self.assertFalse(self.window._manual_drag)
+        self.assertFalse(self.window._manual_resize)
+
     def test_maximize_uses_square_corners_and_disables_resize_and_drag(self) -> None:
         controls = self.window.controls
         controls._show_controls()

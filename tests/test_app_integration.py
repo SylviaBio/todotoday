@@ -206,10 +206,19 @@ class AppIntegrationTest(unittest.TestCase):
 
         pages = view.findChild(QStackedWidget, "todoPages")
         input_line = view.findChild(QPlainTextEdit, "todoInput")
+        controls = self.window.controls
         self.assertGreater(pages.height(), 50)
         self.assertGreater(input_line.height(), 0)
         self.assertLessEqual(input_line.geometry().bottom(), view.height())
         self.assertLess(pages.geometry().bottom(), input_line.geometry().top())
+        self.assertEqual(controls.geometry().width(), 280 - 16)
+        self.assertLess(
+            controls.geometry().bottom(),
+            view.top_bar.mapTo(self.window, QPoint(0, 0)).y(),
+        )
+        self.assertFalse(
+            view._scroll_area.horizontalScrollBar().isVisible()
+        )
 
     def test_v1_lifecycle_add_edit_complete_clear_undo_and_reload(self) -> None:
         self.window.show()
@@ -339,6 +348,169 @@ class AppIntegrationTest(unittest.TestCase):
         self.assertFalse(self.window.isVisible())
         self.assertEqual(self.store.get(item.id).text, "original")
         self.assertIsNone(view._editing_item_id)
+
+    def test_maximize_restore_preserves_long_text_and_columns(self) -> None:
+        self.window.show()
+        item = self.store.add("很长的中文内容" * 30)
+        view = self.window.content_widget()
+        view.refresh()
+        QApplication.processEvents()
+        row = view._rows_by_id[item.id]
+        start_geometry = self.window.geometry()
+        start_row_width = row.width()
+        start_height = row.heightForWidth(row.width())
+        scroll = view._scroll_area
+        start_right = (
+            self.window.width()
+            - scroll.mapTo(
+                self.window,
+                QPoint(scroll.width(), 0),
+            ).x()
+        )
+        view._show_clear_notice()
+        QApplication.processEvents()
+        start_notice = view.clear_notice.geometry()
+
+        self.window.controls._show_controls()
+        QTest.mouseClick(
+            self.window.controls.button("maximize"),
+            Qt.MouseButton.LeftButton,
+        )
+        QApplication.processEvents()
+        self.assertTrue(self.window.isMaximized())
+        self.assertEqual(self.window.corner_radius, 0)
+        self.assertFalse(scroll.horizontalScrollBar().isVisible())
+        self.assertEqual(
+            scroll.verticalScrollBar().width(),
+            theme.SCROLLBAR_WIDTH,
+        )
+
+        self.window.controls._show_controls()
+        QTest.mouseClick(
+            self.window.controls.button("maximize"),
+            Qt.MouseButton.LeftButton,
+        )
+        QApplication.processEvents()
+        self.assertFalse(self.window.isMaximized())
+        self.assertEqual(self.window.corner_radius, theme.WINDOW_RADIUS)
+        self.assertEqual(self.window.geometry(), start_geometry)
+        row = view._rows_by_id[item.id]
+        self.assertEqual(row.width(), start_row_width)
+        self.assertEqual(row.heightForWidth(row.width()), start_height)
+        self.assertFalse(scroll.horizontalScrollBar().isVisible())
+        self.assertEqual(
+            self.window.width()
+            - scroll.mapTo(
+                self.window,
+                QPoint(scroll.width(), 0),
+            ).x(),
+            start_right,
+        )
+        self.assertEqual(view.clear_notice.geometry(), start_notice)
+
+    def test_edit_survives_minimize_and_maximize(self) -> None:
+        self.window.show()
+        item = self.store.add("original")
+        view = self.window.content_widget()
+        view.refresh()
+        QApplication.processEvents()
+        row = view._rows_by_id[item.id]
+        QTest.mouseClick(row.label, Qt.MouseButton.LeftButton)
+        QTest.qWait(20)
+        self.assertIsNotNone(row.editor)
+        row.editor.setPlainText("draft")
+
+        self.window.controls._show_controls()
+        QTest.mouseClick(
+            self.window.controls.button("minimize"),
+            Qt.MouseButton.LeftButton,
+        )
+        QApplication.processEvents()
+        self.assertTrue(self.window.isMinimized())
+        self.assertEqual(self.store.get(item.id).text, "original")
+        self.assertEqual(view._editing_item_id, item.id)
+        self.assertEqual(row.editor.text(), "draft")
+
+        self.window.showNormal()
+        QApplication.processEvents()
+        self.window.controls._show_controls()
+        QTest.mouseClick(
+            self.window.controls.button("maximize"),
+            Qt.MouseButton.LeftButton,
+        )
+        QApplication.processEvents()
+        self.assertTrue(self.window.isMaximized())
+        self.assertTrue(row.is_editing())
+        self.assertEqual(row.editor.text(), "draft")
+        self.assertEqual(self.store.get(item.id).text, "original")
+
+        self.window.controls._show_controls()
+        QTest.mouseClick(
+            self.window.controls.button("maximize"),
+            Qt.MouseButton.LeftButton,
+        )
+        QApplication.processEvents()
+        self.assertFalse(self.window.isMaximized())
+        self.assertTrue(row.is_editing())
+        view.prepare_for_close()
+        self.assertEqual(self.store.get(item.id).text, "original")
+
+    def test_completion_animation_survives_minimize(self) -> None:
+        animated = create_main_window(
+            self.store,
+            animations_enabled=True,
+        )
+        animated.show()
+        item = self.store.add("animated")
+        view = animated.content_widget()
+        view.refresh()
+        QApplication.processEvents()
+        row = view._rows_by_id[item.id]
+
+        QTest.mouseClick(row.circle, Qt.MouseButton.LeftButton)
+        QTest.qWait(30)
+        animated.controls._show_controls()
+        QTest.mouseClick(
+            animated.controls.button("minimize"),
+            Qt.MouseButton.LeftButton,
+        )
+        QTest.qWait(800)
+        self.assertTrue(animated.isMinimized())
+        self.assertTrue(self.store.get(item.id).completed)
+        self.assertFalse(view.row_animation_active)
+
+        animated.showNormal()
+        QApplication.processEvents()
+        self.assertFalse(animated.isMinimized())
+        self.assertTrue(self.store.get(item.id).completed)
+        animated.close()
+        animated.deleteLater()
+        QApplication.processEvents()
+
+    def test_close_during_completion_animation_settles(self) -> None:
+        animated = create_main_window(
+            self.store,
+            animations_enabled=True,
+        )
+        animated.show()
+        item = self.store.add("animated close")
+        view = animated.content_widget()
+        view.refresh()
+        QApplication.processEvents()
+        row = view._rows_by_id[item.id]
+
+        QTest.mouseClick(row.circle, Qt.MouseButton.LeftButton)
+        QTest.qWait(30)
+        self.assertTrue(view.row_animation_active)
+        animated.controls._show_controls()
+        QTest.mouseClick(
+            animated.controls.button("close"),
+            Qt.MouseButton.LeftButton,
+        )
+        QApplication.processEvents()
+        self.assertFalse(animated.isVisible())
+        self.assertTrue(self.store.get(item.id).completed)
+        self.assertFalse(view.row_animation_active)
 
     def test_add_from_main_window_persists(self) -> None:
         self.window.show()
