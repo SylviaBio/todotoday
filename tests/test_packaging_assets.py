@@ -98,6 +98,32 @@ class VerifierFailureTest(unittest.TestCase):
             self.assertEqual(verify_icons.ico_sizes(path), set())
 
 
+class PackagingIconWiringTest(unittest.TestCase):
+    def test_windows_build_uses_tracked_spec(self) -> None:
+        text = (ROOT / "packaging" / "build_windows.ps1").read_text()
+        self.assertIn("packaging\\TodoToday.spec", text)
+        self.assertIn("packaging\\verify_icons.py", text)
+        self.assertNotIn("--windowed --name", text)
+
+    def test_inno_setup_icon_exists(self) -> None:
+        text = (ROOT / "packaging" / "todotoday.iss").read_text()
+        self.assertIn("SetupIconFile=icons\\app\\todotoday.ico", text)
+        self.assertTrue(
+            (ROOT / "packaging" / "icons" / "app" / "todotoday.ico").is_file()
+        )
+
+    def test_windows_ci_uses_spec(self) -> None:
+        text = (
+            ROOT / ".github" / "workflows" / "build-installers.yml"
+        ).read_text()
+        self.assertIn(
+            "python -m PyInstaller --noconfirm --clean packaging/TodoToday.spec",
+            text,
+        )
+        self.assertNotIn("--windowed --name", text)
+        self.assertIn("branches: [main]", text)
+
+
 class SpecIconWiringTest(unittest.TestCase):
     def test_spec_uses_root_joined_icon_paths(self) -> None:
         text = (ROOT / "packaging" / "TodoToday.spec").read_text()

@@ -1,3 +1,4 @@
+import ctypes
 import os
 import sys
 import tempfile
@@ -12,7 +13,11 @@ from PySide6.QtGui import QIcon, QImage, QPixmap
 from PySide6.QtWidgets import QApplication
 
 from todotoday import app_icons
-from todotoday.app import configure_application, create_main_window
+from todotoday.app import (
+    configure_application,
+    configure_windows_app_id,
+    create_main_window,
+)
 from todotoday.data import TodoStore
 
 _APP = QApplication.instance() or QApplication([])
@@ -160,6 +165,25 @@ class AppWiringTest(unittest.TestCase):
         self.addCleanup(window.deleteLater)
         self.assertTrue(window.windowIcon().isNull())
         window.close()
+
+    def test_windows_app_id_is_set_on_windows(self) -> None:
+        windll = mock.MagicMock()
+        with (
+            mock.patch.object(sys, "platform", "win32"),
+            mock.patch.object(ctypes, "windll", windll, create=True),
+        ):
+            self.assertTrue(configure_windows_app_id())
+        setter = windll.shell32.SetCurrentProcessExplicitAppUserModelID
+        setter.assert_called_once_with("com.sylviabio.todotoday")
+
+    def test_windows_app_id_is_skipped_elsewhere(self) -> None:
+        windll = mock.MagicMock()
+        with (
+            mock.patch.object(sys, "platform", "darwin"),
+            mock.patch.object(ctypes, "windll", windll, create=True),
+        ):
+            self.assertFalse(configure_windows_app_id())
+        windll.shell32.SetCurrentProcessExplicitAppUserModelID.assert_not_called()
 
     def test_injected_icon_is_reused(self) -> None:
         icon = app_icons.build_window_icon()
