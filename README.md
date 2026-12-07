@@ -163,10 +163,11 @@ docs/                      需求、架构与里程碑文档
 - [M7 整体验收](docs/m7-acceptance.md)
 - [M8 窗口控制](docs/m8-window-controls.md)
 - [M9 应用图标](docs/m9-app-icons.md)
+- [M10 体积与启动](docs/m10-size-and-startup.md)
 
 ## 里程碑
 
-当前状态：v1.1 开发中（M9 应用图标，自动化与本地 macOS 打包验证完成）
+当前状态：v1.1 开发中（M10 体积与启动优化，自动化与本地 macOS 打包验证完成）
 
 - [x] M0 搭环境：Python 虚拟环境、安装 PySide6、建立 Git 仓库，把需求一页纸放进仓库
 - [x] M1 空壳实验：无边框小窗口，可拖动、可拖边缘调整大小、显示在所有窗口之上
@@ -178,7 +179,7 @@ docs/                      需求、架构与里程碑文档
 - [x] M7 整体验收与复盘
 - [x] M8 无边框悬停窗口控制：macOS 交通灯 / Windows-Linux 右侧按钮
 - [x] M9 应用图标：多尺寸 QIcon、macOS `.icns`、Windows `.ico` 与安装器图标
-- [ ] M10 压缩程序大小与启动速度
+- [x] M10 压缩程序大小与启动速度：裁剪未使用 Qt/OpenSSL，APP/DMG 约 −26%，补打包后 smoke
 
 
 ## 贡献者

@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "measured_at_utc": "2026-12-07T10:39:00Z",
+  "platform": "macOS-27.0-arm64",
+  "python": "3.12.2",
+  "pyside6": "6.12.0",
+  "method": {
+    "source": "8 runs, window.show() + processEvents as first-frame proxy; file cache warm",
+    "packaged": "8 interleaved runs of temporary instrumented .app with the same spec/modules",
+    "smoke": "packaged executable --smoke-test with TemporaryDirectory and QT_QPA_PLATFORM=offscreen",
+    "not_measured": "disk-cold cache, GPU/vsync-accurate first frame, Windows real machine"
+  },
+  "baseline": {
+    "commit": "1b8b1f0",
+    "app_mib": 78.93,
+    "dmg_bytes": 31507096,
+    "source_ms": {
+      "process_wall": 649.0,
+      "imports": 131.6,
+      "qapp": 128.0,
+      "icon": 11.1,
+      "window": 123.1,
+      "show": 34.4,
+      "idle": 126.4,
+      "internal_total": 567.4
+    },
+    "packaged_ms": {
+      "process_wall": 776.1,
+      "pre_entry": 185.5,
+      "imports": 56.0,
+      "qapp": 116.5,
+      "icon": 11.5,
+      "window": 122.3,
+      "show": 43.4,
+      "idle": 130.0,
+      "internal_total": 484.3
+    }
+  },
+  "optimized": {
+    "commit": "42d8478",
+    "app_bytes": 61009619,
+    "app_mib": 58.18,
+    "dmg_bytes": 23184596,
+    "source_ms": {
+      "process_wall": 703.2,
+      "imports": 128.0,
+      "qapp": 122.2,
+      "icon": 11.6,
+      "window": 124.9,
+      "show": 37.0,
+      "idle": 146.9,
+      "internal_total": 574.2
+    },
+    "packaged_ms": {
+      "process_wall": 740.1,
+      "pre_entry": 175.2,
+      "imports": 54.8,
+      "qapp": 118.8,
+      "icon": 10.5,
+      "window": 123.1,
+      "show": 40.7,
+      "idle": 139.5,
+      "internal_total": 496.7
+    },
+    "smoke_wall_ms": 558.9
+  },
+  "notes": [
+    "Size delta is the reliable M10 result: app -20.75 MiB (-26.3%), DMG -7.94 MiB (-26.4%).",
+    "Startup deltas are within run-to-run noise; no speedup is claimed from trimming.",
+    "TodoView.__init__ dropped in cProfile (about 140 ms to 75 ms), but end-to-end first-idle did not improve consistently.",
+    "QtDBus.framework is intentionally kept on macOS because QtGui links it; only the Python binding is removed.",
+    "libqoffscreen, unicodedata, and all 10 M9 runtime PNGs are intentionally kept."
+  ]
+}
