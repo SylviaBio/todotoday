@@ -226,21 +226,22 @@ class WindowControlButton(QAbstractButton):
 
     @staticmethod
     def _paint_restore_triangles(painter: QPainter) -> None:
+        # 还原状态使用与放大状态同宽的内向三角形，而不是细箭头。
         painter.drawPolygon(
             QPolygonF(
                 [
-                    QPointF(8.5, 8.5),
-                    QPointF(4.8, 6.7),
-                    QPointF(6.7, 4.8),
+                    QPointF(8.4, 8.4),
+                    QPointF(4.2, 7.4),
+                    QPointF(7.4, 4.2),
                 ]
             )
         )
         painter.drawPolygon(
             QPolygonF(
                 [
-                    QPointF(9.5, 9.5),
-                    QPointF(13.2, 11.3),
-                    QPointF(11.3, 13.2),
+                    QPointF(9.6, 9.6),
+                    QPointF(13.8, 10.6),
+                    QPointF(10.6, 13.8),
                 ]
             )
         )
