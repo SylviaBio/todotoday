@@ -4,7 +4,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-VERSION="${VERSION:-1.0.0}"
+VERSION="${VERSION:-1.1.0}"
 export VERSION
 APP_NAME="TodoToday"
 DMG_NAME="${APP_NAME}-${VERSION}-macOS-$(uname -m).dmg"
