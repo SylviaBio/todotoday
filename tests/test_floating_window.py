@@ -236,6 +236,65 @@ class FloatingWindowTest(unittest.TestCase):
         self.window.set_content_widget(None)
         self.assertIsNone(self.window.content_widget())
 
+    def test_maximize_uses_square_corners_and_disables_resize_and_drag(self) -> None:
+        controls = self.window.controls
+        controls._show_controls()
+        QTest.mouseClick(
+            controls.button("maximize"),
+            Qt.MouseButton.LeftButton,
+        )
+        QApplication.processEvents()
+
+        self.assertTrue(self.window.isMaximized())
+        self.assertEqual(self.window.corner_radius, 0)
+        self.assertTrue(self.window.controls.maximized)
+        self.assertEqual(
+            self.window.controls.button("maximize").accessibleName(),
+            "还原窗口",
+        )
+        self.assertEqual(self.window._edges_at(QPoint(1, 1)), Qt.Edge(0))
+        self.assertEqual(self.window._edges_at(QPoint(100, 100)), Qt.Edge(0))
+
+        geometry = self.window.geometry()
+        center = geometry.center()
+        _press(self.window, center)
+        _move(self.window, center + QPoint(40, 30))
+        _release(self.window, center + QPoint(40, 30))
+        QApplication.processEvents()
+        self.assertEqual(self.window.geometry(), geometry)
+        self.assertFalse(self.window._manual_drag)
+
+        controls._show_controls()
+        QTest.mouseClick(
+            controls.button("maximize"),
+            Qt.MouseButton.LeftButton,
+        )
+        QApplication.processEvents()
+        self.assertFalse(self.window.isMaximized())
+        self.assertEqual(self.window.corner_radius, theme.WINDOW_RADIUS)
+        self.assertFalse(self.window.controls.maximized)
+        self.assertNotEqual(self.window._edges_at(QPoint(1, 1)), Qt.Edge(0))
+
+    def test_maximize_restores_normal_geometry_and_flags(self) -> None:
+        start = self.window.geometry()
+        flags = self.window.windowFlags()
+        self.window.toggle_maximized()
+        QApplication.processEvents()
+        self.assertTrue(self.window.isMaximized())
+        self.assertEqual(
+            self.window.windowFlags() & Qt.WindowType.WindowStaysOnTopHint,
+            flags & Qt.WindowType.WindowStaysOnTopHint,
+        )
+
+        self.window.toggle_maximized()
+        QApplication.processEvents()
+        self.assertFalse(self.window.isMaximized())
+        self.assertEqual(self.window.geometry(), start)
+        self.assertEqual(
+            self.window.windowFlags() & Qt.WindowType.WindowStaysOnTopHint,
+            flags & Qt.WindowType.WindowStaysOnTopHint,
+        )
+
     def test_control_buttons_minimize_and_close(self) -> None:
         controls = self.window.controls
         controls._show_controls()
