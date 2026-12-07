@@ -44,9 +44,9 @@ def _drop_binary(dest):
         or "/tls/" in path
         or "/networkinformation/" in path
         or "QtSvg" in path
-        or "libqsvgicon" in path
-        or "libqminimal" in path
-        or "libqtuiotouchplugin" in path
+        or "qsvgicon" in path
+        or "qminimal" in path
+        or "qtuiotouchplugin" in path
         or "libssl" in path
         or "libcrypto" in path
         or "_ssl." in path
