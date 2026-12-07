@@ -43,6 +43,7 @@ DMG: dist/TodoToday-1.0.0-macOS-arm64.dmg
 - `QtDBus.abi3.so`（只删 Python 绑定）
 - `platforms/minimal`
 - `generic/libqtuiotouchplugin`
+- Windows 的 `opengl32sw.dll` 软件 OpenGL 回退
 
 ### 保留项
 
@@ -104,6 +105,17 @@ packaged smoke-test: ok
 
 `build_macos.sh`、`build_windows.ps1` 和 Windows CI 都会在打包后调用 `packaging/smoke_test.py` 执行 smoke；macOS 构建还会检查 APP ≤ 60 MiB、DMG ≤ 24 MiB。
 
+Windows CI 已通过：
+
+```text
+smoke-test: ok
+packaged smoke-test: ok
+APP size: 56.0 MiB
+Build installer: success
+```
+
+run: [47823256127](https://github.com/SylviaBio/todotoday/actions/runs/47823256127)
+
 ## 基准工具
 
 `packaging/bench_startup.py` 可复现源码分段和打包态 smoke wall：
@@ -133,6 +145,6 @@ OK
 
 ## 限制
 
-- Windows 安装器未在真实 Windows 上运行；CI 已接入 smoke 和 APP ≤ 60 MiB 检查，仍需真机验收。
+- Windows CI 已通过打包、smoke、56.0 MiB 检查和 Inno 安装器构建；仍未做真实 Windows 机器的启动/视觉验收。
 - 未清空系统文件缓存，不是严格磁盘冷启动。
 - 启动优化没有带来可复现的端到端加速；如果 M10 之后要继续压缩启动时间，应优先分析 `QApplication`、字体数据库和首帧绘制，而不是继续裁体积。
