@@ -14,6 +14,7 @@ main.py
        │    └─ paths.py           default_data_path()
        └─ todotoday.ui
             ├─ floating_window.py   通用浮窗外壳（不认待办）
+            ├─ window_controls.py   顶部悬停窗口控制、平台布局
             ├─ todo_view.py         待办内容控制器与布局
             ├─ top_bar.py           日期与清空按钮
             ├─ todo_row.py          单条待办行
@@ -30,7 +31,8 @@ main.py
 
 - `todotoday.data` 不导入 PySide6，可脱离界面单独测试。
 - `theme.py` 是视觉常量叶子模块，不包含业务逻辑。
-- `FloatingWindow` 只认识“内容控件”，不知道待办、输入框或历史。
+- `FloatingWindow` 只认识“内容控件”和窗口控制，不知道待办、输入框或历史。
+- `WindowControls` 只发出关闭/最小化/最大化信号，由外壳连接窗口动作。
 - `TodoView` 是内容控制器：持有注入的 `TodoStore` 和 `UndoHistory`，组合行、输入框、顶部栏和浮层。
 - `TodoRow` 只发出用户意图信号，不直接读写 store。
 - `app.py` 是唯一组装根，负责把 QApplication、窗口、store 和快捷键接起来。
@@ -39,9 +41,10 @@ main.py
 
 - `main.py`：只调用 `todotoday.app.main()`，便于作为脚本或模块启动。
 - `todotoday/app.py`：
-  - `create_main_window(store=None, animations_enabled=True)` 创建 `FloatingWindow`。
+  - `create_main_window(store=None, animations_enabled=True, platform=None)` 创建 `FloatingWindow`；测试可注入 `darwin`/`windows`/`linux`。
   - 未注入 store 时使用 `TodoStore(default_data_path())`；测试注入临时 store，避免碰真实数据。
   - 创建 `TodoView` 并注入外壳；默认 320×420，最小 280×280。
+  - 连接 `FloatingWindow.closing` 到 `TodoView.prepare_for_close()`，关闭时取消未提交编辑。
   - `install_shortcuts()` 安装 `Ctrl+Q`（macOS 映射为 Cmd+Q）和 `UndoRedoShortcuts`。
 - `main()` 创建 QApplication、主窗口和快捷键，进入事件循环。
 
@@ -88,8 +91,12 @@ main.py
 - flags 为 `FramelessWindowHint | WindowStaysOnTopHint`，启用 `WA_TranslucentBackground`。
 - `paintEvent()` 用圆角路径和线性渐变绘制背景，再以 0.5px 内缩绘制 1px 描边；渐变顶部 120px 色带按实时窗口高度换算。
 - 内容通过 `set_content_widget()` 注入；外壳负责旧控件销毁和新控件布局，不读取待办数据。
-- 拖动优先调用 `QWindow.startSystemMove()`，失败时退回手写拖动。
-- 缩放完全手写，支持四边和四角，遵守最小尺寸；内容边距避免盖住 8px 缩放热区。
+- 顶部预留固定 26px 控制带：8px 边缘缩放区 + 18px 悬停控制区；`TodoView` 顶部再留 6px。顶部栏仍为 26px。
+- `window_controls.py` 的 `WindowControls` 是绝对定位子控件，显示/隐藏只改透明度，不参与布局，因此不会引起顶部栏或列表抖动。
+- 拖动优先调用 `QWindow.startSystemMove()`，失败时退回手写拖动；最大化状态下不拖动、不缩放。
+- 缩放完全手写，支持四边和四角，遵守最小尺寸；控制层左右内缩 8px，不遮挡侧边缩放区。
+- 最大化时 `corner_radius=0`、不绘制外描边，避免四角透明缝隙；还原时恢复 28px 圆角和原 geometry。
+- 关闭时发出 `closing` 信号，由组装根连接内容收尾；外壳不感知待办业务。
 - 不修改内容控件内部的业务行为；窗口移动/缩放与待办编辑互不耦合。
 
 ## 5. 表现层与内容控制器
@@ -150,6 +157,17 @@ main.py
 - `ClearNotice`：清空后的“已清空 · 撤销”胶囊提示条，内容宽度自适应，水平居中在输入框上方；点击撤销只发出 `undo_requested`。
 - 两个浮层都不参与布局、不抢焦点；透明度由自绘 painter 控制，不使用 `QGraphicsOpacityEffect`。
 
+### 5.7 `window_controls.py`
+
+- `WindowControls` 是顶部悬停带内的透明容器，包含三个无焦点自绘 `WindowControlButton`。
+- 平台由 `platform` 参数注入并归一化为 `darwin`、`windows`、`linux`；绘制代码不直接读取 `sys.platform`。
+- macOS：左侧 `关闭 → 最小化 → 最大化/还原` 交通灯；12px 圆点、三色、整组悬停显示 `×`/`−`/斜向箭头，非激活时变淡。
+- Windows/Linux：右侧 `最小化 → 最大化/还原 → 关闭` 扁平按钮；关闭悬停使用 Windows 语义红色。
+- 悬停带淡入 140ms、淡出 100ms、激活变化 120ms，均由自绘透明度控制；不使用 `QGraphicsOpacityEffect`。
+- 按钮 `Qt.FocusPolicy.NoFocus`，点击窗口控制不会让输入框/行内编辑失焦保存；隐藏状态下点击透传给外壳拖动。
+- 信号：`close_requested`、`minimize_requested`、`maximize_restore_requested`；外壳分别连接 `close()`、`showMinimized()`、`toggle_maximized()`。
+- `handle_shell_leave()` 由 `FloatingWindow.leaveEvent()` 同步调用，兜住 macOS 快速甩出时子控件漏发 `leaveEvent` 的情况。
+
 ## 6. 历史与快捷键
 
 ### 6.1 `undo_history.py`
@@ -180,6 +198,7 @@ main.py
   → TodoStore(default_data_path())
   → TodoView(store)
   → FloatingWindow.set_content_widget(view)
+  → window.closing.connect(view.prepare_for_close)
   → install_shortcuts()
   → window.show()
 ```
@@ -223,6 +242,7 @@ Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z / Cmd/Ctrl+Y
 - 数据层不依赖 Qt；UI 层不直接写 JSON 文件。
 - 外壳不包含待办业务；待办控件不修改窗口 flags。
 - 只有 `paths.py` 按平台分支；其余代码使用统一 Qt API。
+- 窗口控制只属于外壳层；`WindowControls` 不读取 store，不修改待办状态。
 - 不引入网络、数据库、账号、主题切换、提醒、标签、多选、设置窗口或历史持久化。
 - JSON schema 保持 `version: 1`，不因视觉或动效需求增加字段。
 - 单实例桌面定位：不提供多实例文件锁或并发写合并；退出应用时未提交的行内编辑草稿按取消处理，不自动落盘。
@@ -234,7 +254,8 @@ Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z / Cmd/Ctrl+Y
 - 主要覆盖：
   - 数据层 CRUD、排序、原子写、损坏备份、SIGKILL 重载；
   - 列表布局、输入/编辑、完成顺序、删除悬停、浮层和快捷键仲裁；
-  - 外壳渐变、圆角、flags、拖动/缩放几何；
+  - 外壳渐变、圆角、flags、拖动/缩放几何、最大化/还原、关闭/最小化；
+  - 三种平台的窗口控制布局、图标语义、悬停淡入淡出和顶部热区仲裁；
   - 应用集成、最小窗口和滚动条列对齐；
   - 动效进度、打断结算和真实落盘顺序。
 - 本地命令：

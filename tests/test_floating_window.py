@@ -317,6 +317,7 @@ class FloatingWindowTest(unittest.TestCase):
         QApplication.processEvents()
 
         self.assertTrue(self.window.isMaximized())
+        self.assertFalse(self.window.isFullScreen())
         self.assertEqual(self.window.corner_radius, 0)
         self.assertTrue(self.window.controls.maximized)
         self.assertEqual(

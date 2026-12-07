@@ -1,5 +1,7 @@
 # M8 无边框悬停窗口控制
 
+> 状态：自动化验收通过（2026-12-06），真机视觉/操作待作者复核。
+
 ## 1. 目标与文件分布
 
 在保留无边框、始终置顶、拖动与八向缩放能力的前提下，为外壳增加顶部悬停窗口控制：macOS 使用左侧交通灯语义，Windows/Linux 使用右侧扁平按钮语义。窗口控制属于外壳能力，不读取待办数据，不修改 `todotoday/data/`。
@@ -219,3 +221,12 @@ QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -p "tes
 ## 8. 后续视觉微调
 
 Commit 3 真机预览后将 `TodoView` 顶部内边距定为 6px，日期距窗口顶边 32px；保持 `FloatingWindow` 顶部 26px 不变，不改按钮位置。
+
+
+## 9. 验收记录
+
+- 分支：`m8-window-controls`
+- 自动化：`QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -p "test_*.py"`，230 个测试全部通过；其中原有 202 个、M8 新增 28 个。
+- 专项：`tests/test_window_controls.py` 覆盖三平台布局、按钮顺序、命中区、淡入淡出、非激活透明度、隐藏点击和最大化图标；`tests/test_app_integration.py` 覆盖长文本最大化/还原、编辑/动效中操作、关闭取消草稿、最小窗口。
+- 视觉预览：macOS 下检查了隐形悬停带、交通灯、日期距顶 32px 的实际比例；Windows 布局用平台注入渲染检查。
+- 真机手动验收：待作者按第 5 节清单完成（关闭/最小化/最大化、跨应用激活变淡、顶部热区手感和全屏 Space 排除）。
