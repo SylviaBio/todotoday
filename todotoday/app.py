@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+import os
 import sys
+import tempfile
+from pathlib import Path
 
 from PySide6.QtCore import QSize
 from PySide6.QtGui import QGuiApplication, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication
 
-from todotoday.app_icons import build_window_icon
+from todotoday.app_icons import (
+    APP_ICON_SIZES,
+    SMALL_ICON_SIZES,
+    build_window_icon,
+)
 from todotoday.data import TodoStore, default_data_path
 from todotoday.ui.floating_window import FloatingWindow
 from todotoday.ui.todo_view import TodoView
@@ -86,10 +93,62 @@ def configure_application(app: QApplication) -> QIcon:
     return icon
 
 
+def _run_smoke_test(app: QApplication, window_icon: QIcon) -> int:
+    """无窗口/无真实数据的打包后自检；成功返回 0。"""
+    expected_sizes = set(APP_ICON_SIZES) | set(SMALL_ICON_SIZES)
+    available_sizes = {
+        size.width() for size in window_icon.availableSizes()
+    }
+    if available_sizes != expected_sizes:
+        print("smoke-test: unexpected icon sizes", file=sys.stderr)
+        return 1
+    for size in sorted(expected_sizes):
+        pixmap = window_icon.pixmap(QSize(size, size))
+        if pixmap.isNull() or pixmap.width() != size:
+            print(f"smoke-test: failed to decode {size}px icon", file=sys.stderr)
+            return 1
+
+    with tempfile.TemporaryDirectory(prefix="todotoday-smoke-") as tmp:
+        path = Path(tmp) / "todos.json"
+        store = TodoStore(path)
+        window = create_main_window(
+            store,
+            animations_enabled=False,
+            window_icon=window_icon,
+        )
+        window.show()
+        app.processEvents()
+        view = window.content_widget()
+        if not isinstance(view, TodoView):
+            window.close()
+            print("smoke-test: missing TodoView", file=sys.stderr)
+            return 1
+        view.input.setText("smoke-test")
+        view.add_current_text()
+        app.processEvents()
+        texts = [item.text for item in TodoStore(path).items()]
+        window.close()
+        window.deleteLater()
+        app.processEvents()
+
+    if texts != ["smoke-test"]:
+        print("smoke-test: data round-trip failed", file=sys.stderr)
+        return 1
+    print("smoke-test: ok")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv if argv is None else argv)
+    smoke_test = "--smoke-test" in args
+    if smoke_test:
+        args = [arg for arg in args if arg != "--smoke-test"]
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     configure_windows_app_id()
-    app = QApplication(argv if argv is not None else sys.argv)
+    app = QApplication(args)
     window_icon = configure_application(app)
+    if smoke_test:
+        return _run_smoke_test(app, window_icon)
     window = create_main_window(window_icon=window_icon)
     install_shortcuts(app, window)
     window.show()
