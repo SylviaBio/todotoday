@@ -22,6 +22,14 @@ if ($LASTEXITCODE -ne 0) { throw "PyInstaller 失败（exit $LASTEXITCODE）" }
 $Exe = Join-Path $Dist "$AppName\$AppName.exe"
 if (-not (Test-Path $Exe)) { throw "未找到打包后的 exe: $Exe" }
 
+& $Python packaging\smoke_test.py $Exe
+if ($LASTEXITCODE -ne 0) { throw "打包后 smoke-test 失败（exit $LASTEXITCODE）" }
+
+$AppBytes = (Get-ChildItem -Path (Join-Path $Dist $AppName) -Recurse -File |
+  Measure-Object -Property Length -Sum).Sum
+if ($AppBytes -gt 60MB) { throw "APP 大小 $([math]::Round($AppBytes / 1MB, 1)) MiB 超过 60 MiB" }
+Write-Host ("APP size: {0:N1} MiB" -f ($AppBytes / 1MB))
+
 $IsccCandidates = @(
   "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
   "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
