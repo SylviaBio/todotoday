@@ -1,8 +1,12 @@
 # TodoToday
 
-一个替你做好了所有排版决定的、好看的桌面待办浮窗。随手记一条，做完点掉，数据自动保存在本地。
+一个简洁、美观、随取随用的桌面待办浮窗。
 
-TodoToday 使用 Python 3.12 + PySide6 6.12，无服务端、无账号、无网络请求；窗口无边框、始终置顶，支持拖动和四边四角缩放。
+TodoToday 使用 Python 3.12 + PySide6 6.12，无服务端、无账号、无网络请求，数据只在本地保存。
+
+<p align="center">
+  <img src="docs/assets/todotoday-preview.png" width="320" alt="TodoToday 预览">
+</p>
 
 ## 安装
 
@@ -13,7 +17,7 @@ TodoToday 使用 Python 3.12 + PySide6 6.12，无服务端、无账号、无网�
 | macOS（Apple Silicon） | [TodoToday-1.0.0-macOS-arm64.dmg](https://github.com/SylviaBio/todotoday/releases/download/v1.0.0/TodoToday-1.0.0-macOS-arm64.dmg) |
 | Windows（x64） | [TodoToday-1.0.0-windows-x64-setup.exe](https://github.com/SylviaBio/todotoday/releases/download/v1.0.0/TodoToday-1.0.0-windows-x64-setup.exe) |
 
-macOS：打开 DMG，把 `TodoToday` 拖入 `Applications`。Windows：运行安装程序，按向导完成。
+macOS：打开 DMG，把 `TodoToday` 拖入 `Applications`，若系统提示风险，需要在系统设置—安全性与隐私-安全性中开启“允许从App Store和已知的开发者”安装。Windows：运行安装程序，按向导完成。
 
 安装包未签名：macOS 首次打开需右键 → 打开；Windows 若出现 SmartScreen 提示，选择“仍要运行”。
 
@@ -185,7 +189,11 @@ docs/                      需求、架构与里程碑文档
 ## 贡献者
 
 ### v1.0版本
+
 Gemini-4-Neon（项目管理、Code Review）
+
 Deepseek-v41-flash-1017（全栈开发）
+
 Claude-Sonnet-5.5（UI设计）
+
 GLM-5.3-flash（测试）
