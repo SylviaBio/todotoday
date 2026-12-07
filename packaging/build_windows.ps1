@@ -4,6 +4,7 @@ $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
 
 $Version = if ($env:VERSION) { $env:VERSION } else { "1.0.0" }
+$env:VERSION = $Version
 $AppName = "TodoToday"
 $Dist = "dist"
 
@@ -11,10 +12,15 @@ $Python = ".venv\Scripts\python.exe"
 if (-not (Test-Path $Python)) { $Python = "python" }
 
 & $Python -m pip install -q -r packaging\requirements-build.txt
+& $Python packaging\verify_icons.py
+if ($LASTEXITCODE -ne 0) { throw "图标资源校验失败（exit $LASTEXITCODE）" }
 
 Remove-Item -Recurse -Force build, $Dist -ErrorAction SilentlyContinue
-& $Python -m PyInstaller --noconfirm --clean --windowed --name $AppName --collect-submodules todotoday main.py
+& $Python -m PyInstaller --noconfirm --clean packaging\TodoToday.spec
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller 失败（exit $LASTEXITCODE）" }
+
+$Exe = Join-Path $Dist "$AppName\$AppName.exe"
+if (-not (Test-Path $Exe)) { throw "未找到打包后的 exe: $Exe" }
 
 $IsccCandidates = @(
   "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",

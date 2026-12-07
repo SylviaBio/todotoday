@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import sys
 
 from PySide6.QtCore import QSize
@@ -58,6 +59,20 @@ def install_shortcuts(app: QApplication, window: FloatingWindow) -> None:
         UndoRedoShortcuts(app, window, view)
 
 
+def configure_windows_app_id() -> bool:
+    """在 Windows 上设置任务栏 AppUserModelID；失败时静默跳过。"""
+    if sys.platform != "win32":
+        return False
+    try:
+        set_app_id = ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID
+        set_app_id.argtypes = [ctypes.c_wchar_p]
+        set_app_id.restype = ctypes.c_long
+        set_app_id("com.sylviabio.todotoday")
+    except (AttributeError, OSError):
+        return False
+    return True
+
+
 def configure_application(app: QApplication) -> QIcon:
     """设置应用级元数据和图标，并返回本次加载的窗口图标。"""
     app.setApplicationName("TodoToday")
@@ -71,6 +86,7 @@ def configure_application(app: QApplication) -> QIcon:
 
 
 def main(argv: list[str] | None = None) -> int:
+    configure_windows_app_id()
     app = QApplication(argv if argv is not None else sys.argv)
     window_icon = configure_application(app)
     window = create_main_window(window_icon=window_icon)
