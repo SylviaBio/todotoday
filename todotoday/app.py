@@ -5,9 +5,10 @@ from __future__ import annotations
 import sys
 
 from PySide6.QtCore import QSize
-from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
+from PySide6.QtGui import QGuiApplication, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication
 
+from todotoday.app_icons import build_window_icon
 from todotoday.data import TodoStore, default_data_path
 from todotoday.ui.floating_window import FloatingWindow
 from todotoday.ui.todo_view import TodoView
@@ -23,6 +24,7 @@ def create_main_window(
     *,
     animations_enabled: bool = True,
     platform: str | None = None,
+    window_icon: QIcon | None = None,
 ) -> FloatingWindow:
     if store is None:
         store = TodoStore(default_data_path())
@@ -32,6 +34,10 @@ def create_main_window(
         animations_enabled=animations_enabled,
     )
     window.setWindowTitle("TodoToday")
+    if window_icon is None:
+        window_icon = build_window_icon()
+    if not window_icon.isNull():
+        window.setWindowIcon(window_icon)
     window.resize(INITIAL_SIZE)
     window.setMinimumSize(MINIMUM_SIZE)
     view = TodoView(store, animations_enabled=animations_enabled)
@@ -52,10 +58,22 @@ def install_shortcuts(app: QApplication, window: FloatingWindow) -> None:
         UndoRedoShortcuts(app, window, view)
 
 
+def configure_application(app: QApplication) -> QIcon:
+    """设置应用级元数据和图标，并返回本次加载的窗口图标。"""
+    app.setApplicationName("TodoToday")
+    app.setApplicationDisplayName("TodoToday")
+    if sys.platform.startswith("linux"):
+        app.setDesktopFileName("todotoday")
+    icon = build_window_icon()
+    if not icon.isNull():
+        app.setWindowIcon(icon)
+    return icon
+
+
 def main(argv: list[str] | None = None) -> int:
     app = QApplication(argv if argv is not None else sys.argv)
-    app.setApplicationName("TodoToday")
-    window = create_main_window()
+    window_icon = configure_application(app)
+    window = create_main_window(window_icon=window_icon)
     install_shortcuts(app, window)
     window.show()
     return app.exec()
