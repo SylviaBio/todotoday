@@ -97,6 +97,18 @@ class WindowControlsTest(unittest.TestCase):
         self.assertEqual(controls.group_opacity(), 0.0)
         self.assertFalse(controls.symbols_visible())
 
+    def test_reenter_during_fade_out_restores_group(self) -> None:
+        controls = self._controls(animations=True)
+        controls._show_controls()
+        controls.finish_animations()
+        self.assertEqual(controls.group_opacity(), 1.0)
+        controls._hide_controls()
+        QTest.qWait(20)
+        controls._show_controls()
+        controls.finish_animations()
+        self.assertEqual(controls.group_opacity(), 1.0)
+        self.assertTrue(controls.symbols_visible())
+
     def test_animations_disabled_reaches_final_state_immediately(self) -> None:
         controls = self._controls(animations=False)
         controls._show_controls()

@@ -460,11 +460,12 @@ class WindowControls(QWidget):
             self._fade.stop()
             self._set_group_opacity(1.0)
             return
-        if self._fade.state() != QVariantAnimation.State.Running:
-            self._fade.setStartValue(self._group_opacity)
-            self._fade.setEndValue(1.0)
-            self._fade.setDuration(theme.WINDOW_CONTROL_FADE_IN_MS)
-            self._fade.start()
+        if self._fade.state() == QVariantAnimation.State.Running:
+            self._fade.stop()
+        self._fade.setStartValue(self._group_opacity)
+        self._fade.setEndValue(1.0)
+        self._fade.setDuration(theme.WINDOW_CONTROL_FADE_IN_MS)
+        self._fade.start()
 
     def _schedule_hide(self) -> None:
         if self._group_hovered:
