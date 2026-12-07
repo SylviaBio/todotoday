@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt
+from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -15,6 +15,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from todotoday.ui import theme
+from todotoday.ui.window_controls import WindowControls
 
 
 class FloatingWindow(QWidget):
@@ -27,10 +28,14 @@ class FloatingWindow(QWidget):
 
     #: 鼠标距窗口边缘多少像素内算作缩放区域。
     EDGE_MARGIN = 8
-    #: 内容区相对窗口的内边距，保证内容不会盖住缩放区域。
+    #: 内容区相对窗口的左/右/下内边距，保证内容不会盖住缩放区域。
     CONTENT_MARGIN = 9
+    #: 顶部为悬停窗口控制预留的固定高度（8px 边缘 + 18px 控制带）。
+    CONTENT_TOP_MARGIN = theme.WINDOW_CONTENT_TOP_MARGIN
     #: 右侧为列表滚动条留出的固定空间；仍不进入 8px 缩放热区。
     CONTENT_RIGHT_MARGIN = 8
+
+    closing = Signal()
 
     _CURSORS = {
         Qt.Edge.LeftEdge: Qt.CursorShape.SizeHorCursor,
@@ -43,7 +48,13 @@ class FloatingWindow(QWidget):
         Qt.Edge.LeftEdge | Qt.Edge.BottomEdge: Qt.CursorShape.SizeBDiagCursor,
     }
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        platform: str | None = None,
+        animations_enabled: bool = True,
+    ) -> None:
         super().__init__(parent)
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
@@ -56,7 +67,7 @@ class FloatingWindow(QWidget):
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(
             self.CONTENT_MARGIN,
-            self.CONTENT_MARGIN,
+            self.CONTENT_TOP_MARGIN,
             self.CONTENT_RIGHT_MARGIN,
             self.CONTENT_MARGIN,
         )
@@ -69,6 +80,21 @@ class FloatingWindow(QWidget):
         self._resize_origin_global = QPoint()
         self._resize_origin_geometry = QRect()
         self._cursor: Qt.CursorShape | None = None
+        self._normal_geometry: QRect | None = None
+
+        self._controls = WindowControls(
+            self,
+            platform=platform,
+            animations_enabled=animations_enabled,
+        )
+        self._controls.close_requested.connect(self.close)
+        self._controls.minimize_requested.connect(self.showMinimized)
+        self._controls.maximize_restore_requested.connect(
+            self.toggle_maximized
+        )
+        self._controls.show()
+        self._update_controls_geometry()
+        self._sync_controls()
 
     # ---- 内容插槽 -------------------------------------------------
 
@@ -86,9 +112,22 @@ class FloatingWindow(QWidget):
             self._layout.addWidget(widget, 1)
             self._content = widget
             widget.show()
+            self._controls.raise_()
 
     def content_widget(self) -> QWidget | None:
         return self._content
+
+    @property
+    def controls(self) -> WindowControls:
+        return self._controls
+
+    @property
+    def is_maximized(self) -> bool:
+        return self.isMaximized()
+
+    @property
+    def corner_radius(self) -> int:
+        return 0 if self.isMaximized() else theme.WINDOW_RADIUS
 
     # ---- 背景绘制 -------------------------------------------------
 
@@ -117,7 +156,11 @@ class FloatingWindow(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        radius = theme.WINDOW_RADIUS
+        radius = self.corner_radius
+        if radius <= 0:
+            painter.fillRect(self.rect(), QBrush(self._background_gradient()))
+            return
+
         fill_path = QPainterPath()
         fill_path.addRoundedRect(QRectF(self.rect()), radius, radius)
         painter.fillPath(fill_path, QBrush(self._background_gradient()))
@@ -139,6 +182,8 @@ class FloatingWindow(QWidget):
 
     def start_window_move(self) -> bool:
         """请求系统级窗口移动；平台不支持时返回 False，由调用方兜底。"""
+        if self.isMaximized():
+            return False
         handle = self.windowHandle()
         return bool(handle and handle.startSystemMove())
 
@@ -147,6 +192,11 @@ class FloatingWindow(QWidget):
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton:
             super().mousePressEvent(event)
+            return
+
+        if self.isMaximized():
+            # 最大化窗口不参与拖动或缩放，避免被拖离屏幕边缘。
+            event.accept()
             return
 
         edges = self._edges_at(event.position().toPoint())
@@ -167,6 +217,13 @@ class FloatingWindow(QWidget):
         event.accept()
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self.isMaximized():
+            self._manual_drag = False
+            self._manual_resize = False
+            self._set_cursor(Qt.CursorShape.ArrowCursor)
+            super().mouseMoveEvent(event)
+            return
+
         if self._manual_resize:
             if not (event.buttons() & Qt.MouseButton.LeftButton):
                 self._manual_resize = False
@@ -205,6 +262,7 @@ class FloatingWindow(QWidget):
         super().mouseReleaseEvent(event)
 
     def leaveEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件类型
+        self._controls.handle_shell_leave()
         if not self._manual_drag and not self._manual_resize:
             self._set_cursor(Qt.CursorShape.ArrowCursor)
         super().leaveEvent(event)
@@ -213,6 +271,8 @@ class FloatingWindow(QWidget):
 
     def _edges_at(self, pos: QPoint) -> Qt.Edge:
         """返回鼠标位置命中的边/角；窗口中心返回空 flags。"""
+        if self.isMaximized():
+            return Qt.Edge(0)
         edges = Qt.Edge(0)
         margin = self.EDGE_MARGIN
         if pos.x() < margin:
@@ -247,11 +307,71 @@ class FloatingWindow(QWidget):
         return QRect(QPoint(left, top), QPoint(right, bottom))
 
     def _update_hover_cursor(self, pos: QPoint) -> None:
-        if not self.rect().contains(pos):
+        if self.isMaximized() or not self.rect().contains(pos):
             self._set_cursor(Qt.CursorShape.ArrowCursor)
             return
         cursor = self._CURSORS.get(self._edges_at(pos), Qt.CursorShape.ArrowCursor)
         self._set_cursor(cursor)
+
+
+    # ---- 窗口状态 -------------------------------------------------
+
+    def toggle_maximized(self) -> None:
+        """最大化/还原；不使用 showFullScreen。"""
+        if self.isMaximized():
+            self.showNormal()
+            if self._normal_geometry is not None:
+                self.setGeometry(self._normal_geometry)
+                self._normal_geometry = None
+        else:
+            self._normal_geometry = self.geometry()
+            self.showMaximized()
+        self._sync_controls()
+        self.update()
+
+    def _sync_controls(self) -> None:
+        self._controls.set_maximized(self.isMaximized())
+        self._controls.set_window_active(self.isActiveWindow())
+        self._update_controls_geometry()
+        self._set_cursor(Qt.CursorShape.ArrowCursor)
+
+    def _update_controls_geometry(self) -> None:
+        inset = theme.WINDOW_CONTROLS_SIDE_INSET
+        width = max(0, self.width() - 2 * inset)
+        self._controls.set_band_geometry(
+            inset,
+            theme.WINDOW_CONTROLS_TOP,
+            width,
+            theme.WINDOW_CONTROLS_HEIGHT,
+        )
+        self._controls.raise_()
+
+    def resizeEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        super().resizeEvent(event)
+        self._update_controls_geometry()
+
+    def showEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        super().showEvent(event)
+        self._update_controls_geometry()
+        self._sync_controls()
+
+    def changeEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange:
+            self._manual_drag = False
+            self._manual_resize = False
+            self._sync_controls()
+            self.update()
+        elif event.type() == QEvent.Type.ActivationChange:
+            self._controls.set_window_active(self.isActiveWindow())
+
+    def closeEvent(self, event) -> None:  # noqa: ANN001 - Qt 事件
+        self.closing.emit()
+        self._controls.handle_shell_leave()
+        super().closeEvent(event)
+
+    def finish_animations(self) -> None:
+        self._controls.finish_animations()
 
     def _set_cursor(self, cursor: Qt.CursorShape) -> None:
         if cursor != self._cursor:

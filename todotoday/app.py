@@ -22,17 +22,21 @@ def create_main_window(
     store: TodoStore | None = None,
     *,
     animations_enabled: bool = True,
+    platform: str | None = None,
 ) -> FloatingWindow:
     if store is None:
         store = TodoStore(default_data_path())
 
-    window = FloatingWindow()
+    window = FloatingWindow(
+        platform=platform,
+        animations_enabled=animations_enabled,
+    )
     window.setWindowTitle("TodoToday")
     window.resize(INITIAL_SIZE)
     window.setMinimumSize(MINIMUM_SIZE)
-    window.set_content_widget(
-        TodoView(store, animations_enabled=animations_enabled)
-    )
+    view = TodoView(store, animations_enabled=animations_enabled)
+    window.set_content_widget(view)
+    window.closing.connect(view.prepare_for_close)
     _center_on_primary_screen(window)
     return window
 
