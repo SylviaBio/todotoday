@@ -169,6 +169,7 @@ class M10TrimAndSelfCheckTest(unittest.TestCase):
             self.assertIn(token, text)
         self.assertIn("strip=False", text)
         self.assertIn("optimize=0", text)
+        self.assertIn('"logging"', text)
 
     def test_drop_binary_matches_qt6_windows_dlls(self) -> None:
         text = (ROOT / "packaging" / "TodoToday.spec").read_text()

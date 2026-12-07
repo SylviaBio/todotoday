@@ -66,7 +66,7 @@ a = Analysis(
         (RUNTIME_APP_PNG, "todotoday/assets/icons/app/png"),
         (RUNTIME_TRAY_PNG, "todotoday/assets/icons/tray"),
     ],
-    hiddenimports=collect_submodules("todotoday"),
+    hiddenimports=collect_submodules("todotoday") + ["logging"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
