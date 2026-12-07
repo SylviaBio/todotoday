@@ -634,6 +634,23 @@ class TodoViewTest(unittest.TestCase):
         )
         self.assertFalse(self.scroll.horizontalScrollBar().isVisible())
 
+    def test_prepare_for_close_cancels_edit_without_writing(self) -> None:
+        item = self.store.add("original")
+        self.view.refresh()
+        QApplication.processEvents()
+        row = self._start_edit(item.id)
+        self.assertIsNotNone(row.editor)
+        row.editor.setText("draft")
+        before = self.store.snapshot()
+
+        self.view.prepare_for_close()
+
+        self.assertEqual(self.store.snapshot(), before)
+        self.assertEqual(self.store.get(item.id).text, "original")
+        self.assertIsNone(self.view._editing_item_id)
+        self.assertFalse(self.view.history.can_undo)
+        self.assertFalse(row.is_editing())
+
     # ---- 输入焦点 -------------------------------------------------
 
     def test_click_empty_state_releases_input_focus(self) -> None:

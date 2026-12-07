@@ -94,7 +94,7 @@ class AppIntegrationTest(unittest.TestCase):
                 self.window.CONTENT_RIGHT_MARGIN + margins.right(),
                 self.window.CONTENT_MARGIN + margins.bottom(),
             ),
-            (20, 37, 8, 18),
+            (20, 32, 8, 18),
         )
 
     def test_window_controls_follow_top_band(self) -> None:
@@ -108,7 +108,7 @@ class AppIntegrationTest(unittest.TestCase):
             (8, 8, self.window.width() - 16, 18),
         )
         top_bar_y = view.top_bar.mapTo(self.window, QPoint(0, 0)).y()
-        self.assertEqual(top_bar_y, 37)
+        self.assertEqual(top_bar_y, 32)
         self.assertGreaterEqual(top_bar_y, geometry.bottom() + 1)
         self.assertEqual(self.window.corner_radius, theme.WINDOW_RADIUS)
 
@@ -315,6 +315,30 @@ class AppIntegrationTest(unittest.TestCase):
         window.close()
         window.deleteLater()
         QApplication.processEvents()
+
+    def test_close_control_cancels_active_edit(self) -> None:
+        self.window.show()
+        QApplication.processEvents()
+        view = self.window.content_widget()
+        item = self.store.add("original")
+        view.refresh()
+        QApplication.processEvents()
+        row = view._rows_by_id[item.id]
+        QTest.mouseClick(row.label, Qt.MouseButton.LeftButton)
+        QTest.qWait(20)
+        self.assertIsNotNone(row.editor)
+        row.editor.setPlainText("draft")
+
+        self.window.controls._show_controls()
+        QTest.mouseClick(
+            self.window.controls.button("close"),
+            Qt.MouseButton.LeftButton,
+        )
+        QApplication.processEvents()
+
+        self.assertFalse(self.window.isVisible())
+        self.assertEqual(self.store.get(item.id).text, "original")
+        self.assertIsNone(view._editing_item_id)
 
     def test_add_from_main_window_persists(self) -> None:
         self.window.show()

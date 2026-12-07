@@ -6,6 +6,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QSize, Qt
 from PySide6.QtGui import QMouseEvent, QShortcut
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 
 from todotoday.app import install_shortcuts
@@ -234,6 +235,31 @@ class FloatingWindowTest(unittest.TestCase):
         self.window.set_content_widget(content)
         self.window.set_content_widget(None)
         self.assertIsNone(self.window.content_widget())
+
+    def test_control_buttons_minimize_and_close(self) -> None:
+        controls = self.window.controls
+        controls._show_controls()
+        QTest.mouseClick(
+            controls.button("minimize"),
+            Qt.MouseButton.LeftButton,
+        )
+        QApplication.processEvents()
+        self.assertTrue(self.window.isMinimized())
+
+        self.window.showNormal()
+        QApplication.processEvents()
+        self.assertFalse(self.window.isMinimized())
+
+        closed = []
+        self.window.closing.connect(lambda: closed.append(True))
+        controls._show_controls()
+        QTest.mouseClick(
+            controls.button("close"),
+            Qt.MouseButton.LeftButton,
+        )
+        QApplication.processEvents()
+        self.assertEqual(closed, [True])
+        self.assertFalse(self.window.isVisible())
 
     def test_only_quit_shortcut_is_explicit_and_persists(self) -> None:
         install_shortcuts(_APP, self.window)
