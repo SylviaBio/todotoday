@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ctypes
 import sys
 
 from PySide6.QtCore import QSize
@@ -64,6 +63,8 @@ def configure_windows_app_id() -> bool:
     if sys.platform != "win32":
         return False
     try:
+        import ctypes
+
         set_app_id = ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID
         set_app_id.argtypes = [ctypes.c_wchar_p]
         set_app_id.restype = ctypes.c_long

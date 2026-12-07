@@ -212,7 +212,8 @@ class TodoView(QWidget):
         self._clear_button.clicked.connect(lambda: self._hide_clear_tip())
         self._clear_button.clicked.connect(self.clear_all)
 
-        self._clear_tip = HoverTip(self)
+        # 浮层按需创建：首次悬停/清空时才计算字体尺寸并构建。
+        self._clear_tip: HoverTip | None = None
         self._clear_tip_timer = QTimer(self)
         self._clear_tip_timer.setSingleShot(True)
         self._clear_tip_timer.setInterval(theme.TOOLTIP_DELAY_MS)
@@ -220,14 +221,12 @@ class TodoView(QWidget):
         self._clear_button.hover_entered.connect(self._schedule_clear_tip)
         self._clear_button.hover_left.connect(self._hide_clear_tip)
 
-        self._clear_notice = ClearNotice(self)
-        self._clear_notice.undo_requested.connect(self._undo_from_notice)
+        self._clear_notice: ClearNotice | None = None
         self._clear_notice_timer = QTimer(self)
         self._clear_notice_timer.setSingleShot(True)
         self._clear_notice_timer.setInterval(theme.NOTICE_LIFETIME_MS)
         self._clear_notice_timer.timeout.connect(self._hide_clear_notice)
         self._input.heightChanged.connect(self._position_clear_notice)
-        self._clear_notice.hide()
 
         header_row = QHBoxLayout()
         header_row.setContentsMargins(0, 0, 0, 0)
@@ -270,12 +269,10 @@ class TodoView(QWidget):
         layout = self.layout()
         if layout is not None:
             layout.activate()
-        if getattr(self, "_clear_tip", None) is not None:
-            if self._clear_tip.isVisible():
-                self._position_clear_tip()
-        if getattr(self, "_clear_notice", None) is not None:
-            if self._clear_notice.isVisible():
-                self._position_clear_notice()
+        if self._clear_tip is not None and self._clear_tip.isVisible():
+            self._position_clear_tip()
+        if self._clear_notice is not None and self._clear_notice.isVisible():
+            self._position_clear_notice()
 
     def eventFilter(self, watched, event) -> bool:  # noqa: ANN001 - Qt 事件
         if (
@@ -338,10 +335,16 @@ class TodoView(QWidget):
 
     @property
     def clear_tooltip(self) -> HoverTip:
+        if self._clear_tip is None:
+            self._clear_tip = HoverTip(self)
+            self._clear_tip.raise_()
         return self._clear_tip
 
     @property
     def clear_notice(self) -> ClearNotice:
+        if self._clear_notice is None:
+            self._clear_notice = ClearNotice(self)
+            self._clear_notice.undo_requested.connect(self._undo_from_notice)
         return self._clear_notice
 
     def refresh(self) -> None:
@@ -419,8 +422,10 @@ class TodoView(QWidget):
             QApplication.processEvents()
         self._clear_tip_timer.stop()
         self._clear_notice_timer.stop()
-        self._clear_tip.finish_animation()
-        self._clear_notice.finish_animation()
+        if self._clear_tip is not None:
+            self._clear_tip.finish_animation()
+        if self._clear_notice is not None:
+            self._clear_notice.finish_animation()
         for row in self._rows_by_id.values():
             row.finish_animations()
 
@@ -736,11 +741,14 @@ class TodoView(QWidget):
         self._clear_tip_timer.stop()
         if not self._clear_button.isEnabled() or not self.isVisible():
             return
+        tip = self.clear_tooltip
         self._position_clear_tip()
-        self._clear_tip.fade_in(self._animations_enabled)
-        self._clear_tip.raise_()
+        tip.fade_in(self._animations_enabled)
+        tip.raise_()
 
     def _position_clear_tip(self) -> None:
+        if self._clear_tip is None:
+            return
         button = self._clear_button
         bottom_right = button.mapTo(
             self,
@@ -756,6 +764,8 @@ class TodoView(QWidget):
 
     def _hide_clear_tip(self, animated: bool = True) -> None:
         self._clear_tip_timer.stop()
+        if self._clear_tip is None:
+            return
         self._clear_tip.fade_out(self._animations_enabled and animated)
 
     def _release_input_focus(self) -> None:
@@ -891,12 +901,15 @@ class TodoView(QWidget):
 
     def _show_clear_notice(self) -> None:
         self._clear_notice_timer.stop()
+        notice = self.clear_notice
         self._position_clear_notice()
-        self._clear_notice.fade_in(self._animations_enabled)
-        self._clear_notice.raise_()
+        notice.fade_in(self._animations_enabled)
+        notice.raise_()
         self._clear_notice_timer.start()
 
     def _position_clear_notice(self) -> None:
+        if self._clear_notice is None:
+            return
         preferred = self._clear_notice.sizeHint()
         width = min(self._input.width(), preferred.width())
         height = preferred.height()
@@ -910,6 +923,8 @@ class TodoView(QWidget):
 
     def _hide_clear_notice(self, animated: bool = True) -> None:
         self._clear_notice_timer.stop()
+        if self._clear_notice is None:
+            return
         self._clear_notice.fade_out(self._animations_enabled and animated)
 
     def _undo_from_notice(self) -> None:
