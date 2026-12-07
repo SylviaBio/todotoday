@@ -3,7 +3,7 @@
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
 
-$Version = if ($env:VERSION) { $env:VERSION } else { "1.0.0" }
+$Version = if ($env:VERSION) { $env:VERSION } else { "1.1.0" }
 $env:VERSION = $Version
 $AppName = "TodoToday"
 $Dist = "dist"

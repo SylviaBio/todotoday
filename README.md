@@ -10,12 +10,12 @@ TodoToday 使用 Python 3.12 + PySide6 6.12，无服务端、无账号、无网�
 
 ## 安装
 
-从 [Releases v1.0.0](https://github.com/SylviaBio/todotoday/releases/tag/v1.0.0) 下载安装包：
+从 [Releases v1.1.0](https://github.com/SylviaBio/todotoday/releases/tag/v1.1.0) 下载安装包：
 
 | 平台 | 安装包 |
 |---|---|
-| macOS（Apple Silicon） | [TodoToday-1.0.0-macOS-arm64.dmg](https://github.com/SylviaBio/todotoday/releases/download/v1.0.0/TodoToday-1.0.0-macOS-arm64.dmg) |
-| Windows（x64） | [TodoToday-1.0.0-windows-x64-setup.exe](https://github.com/SylviaBio/todotoday/releases/download/v1.0.0/TodoToday-1.0.0-windows-x64-setup.exe) |
+| macOS（Apple Silicon） | [TodoToday-1.1.0-macOS-arm64.dmg](https://github.com/SylviaBio/todotoday/releases/download/v1.1.0/TodoToday-1.1.0-macOS-arm64.dmg) |
+| Windows（x64） | [TodoToday-1.1.0-windows-x64-setup.exe](https://github.com/SylviaBio/todotoday/releases/download/v1.1.0/TodoToday-1.1.0-windows-x64-setup.exe) |
 
 macOS：打开 DMG，把 `TodoToday` 拖入 `Applications`，若系统提示风险，需要在系统设置—安全性与隐私-安全性中开启“允许从App Store和已知的开发者”安装。Windows：运行安装程序，按向导完成。
 
@@ -69,14 +69,14 @@ macOS（Apple Silicon，产物未签名/未公证）：
 
 ```bash
 bash packaging/build_macos.sh
-# dist/TodoToday-1.0.0-macOS-arm64.dmg
+# dist/TodoToday-1.1.0-macOS-arm64.dmg
 ```
 
 Windows（在 Windows 上执行，需要 Inno Setup 6）：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File packaging\build_windows.ps1
-# dist\TodoToday-1.0.0-windows-x64-setup.exe
+# dist\TodoToday-1.1.0-windows-x64-setup.exe
 ```
 
 也可以在 GitHub Actions 手动运行 `build-installers` workflow，下载两端的安装包产物。
@@ -171,7 +171,7 @@ docs/                      需求、架构与里程碑文档
 
 ## 里程碑
 
-当前状态：v1.1 开发中（M10 体积与启动优化，自动化与本地 macOS 打包验证完成）
+当前状态：v1.1 已发布（M8 窗口控制、M9 应用图标、M10 体积与启动优化）
 
 - [x] M0 搭环境：Python 虚拟环境、安装 PySide6、建立 Git 仓库，把需求一页纸放进仓库
 - [x] M1 空壳实验：无边框小窗口，可拖动、可拖边缘调整大小、显示在所有窗口之上

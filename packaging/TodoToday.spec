@@ -5,7 +5,7 @@ import sys
 
 from PyInstaller.utils.hooks import collect_submodules
 
-VERSION = os.environ.get("VERSION", "1.0.0")
+VERSION = os.environ.get("VERSION", "1.1.0")
 ROOT = os.path.dirname(os.path.abspath(SPECPATH))
 ICON_DIR = os.path.join(ROOT, "packaging", "icons")
 WINDOWS_ICON = os.path.join(ICON_DIR, "app", "todotoday.ico")
