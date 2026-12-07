@@ -37,7 +37,7 @@ if [ ! -f "$ICNS" ]; then
 fi
 plutil -extract CFBundleIconFile raw "$DIST/$APP_NAME.app/Contents/Info.plist"
 
-QT_QPA_PLATFORM=offscreen "$DIST/$APP_NAME.app/Contents/MacOS/$APP_NAME" --smoke-test
+"$PYTHON" packaging/smoke_test.py "$DIST/$APP_NAME.app/Contents/MacOS/$APP_NAME"
 
 APP_BYTES=$(du -sk "$DIST/$APP_NAME.app" | awk '{print $1 * 1024}')
 APP_LIMIT=$((60 * 1024 * 1024))

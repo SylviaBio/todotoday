@@ -41,9 +41,11 @@ def _drop_binary(dest):
         "/translations/" in path
         or "/imageformats/" in path
         or "QtNetwork" in path
+        or "Qt6Network" in path
         or "/tls/" in path
         or "/networkinformation/" in path
         or "QtSvg" in path
+        or "Qt6Svg" in path
         or "qsvgicon" in path
         or "qminimal" in path
         or "qtuiotouchplugin" in path
